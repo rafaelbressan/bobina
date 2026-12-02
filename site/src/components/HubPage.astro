@@ -1,13 +1,13 @@
 ---
 import Doc from '../layouts/Doc.astro';
 import { hubs } from '../lib/hubs';
+import { inline } from '../lib/readme';
 import { tokens } from '../lib/site';
 
 interface Props {
   slug: string;
 }
 const hub = (await hubs()).find((h) => h.slug === Astro.props.slug)!;
-const inline = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/`([^`]+)`/g, '<code>$1</code>');
 ---
 
 <Doc title={hub.title} slug={hub.slug} tokens={tokens(hub.markdown)} description={hub.intro.replace(/`/g, '')}>
