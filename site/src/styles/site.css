@@ -321,6 +321,8 @@ a:hover {
 .prose {
   max-width: 46rem;
   min-width: 0;
+  /* a heading or a URL with no space breaks rather than run under the torn edge, where nobody can scroll to it */
+  overflow-wrap: break-word;
 }
 .prose h1,
 .prose h2,
