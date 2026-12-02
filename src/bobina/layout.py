@@ -3236,7 +3236,7 @@ class Layout:
         free = all(w is None for w in fixed)
         must = _fit_fixed(lay, cap)[2] in ("squeezed", "cut")  # standing, it would not fit at all
         cramped = free and sum(min(w, TABLE_MIN) for w in natural) > cap
-        if orientation == "auto" and not indent and (must or cramped):
+        if orientation == "auto" and not indent and (must or cramped) and not _pairs(t, head, style, lay):
             turned, said_turned = self.trial(lambda: self.table_turned(t, head, body, natural, style, ink, lay))
             along = self.rows_height(turned)
             # never metres of paper where a few wrapped lines do: up to twice the standing length, or TURN_FREE_MM;
@@ -3706,15 +3706,21 @@ class Layout:
             return self.table_wrap(t, cells_row, widths, ink, lay, slots, row)
         left, right = (_at(cells_row, i, []) for i in range(2))
         total = sum(widths) + 1
-        marked = any(s.invert or s.shade for s in slots)  # its boxes are drawn on whole columns: it fits in them
-        fits = (ink.units(left) + 1 + ink.units(right) <= total if marked
-                else ink.measure(left) + ink.measure([Cell(" ")]) + ink.measure(right) <= lay.pair_room)  # fmt: skip
-        if left and right and fits:
+        if left and right and ink.measure(left) + ink.measure([Cell(" ")]) + ink.measure(right) <= lay.pair_room:
             mine = [total - 1 - ink.units(right), ink.units(right)]  # the right cell ends at the table's edge
-            return [_TLine([], [left, right], slots, row or Attrs(), widths=mine)]  # measured whole: no wrapping
-        across = [(cells, replace(s, first=0, last=1)) for cells, s in zip((left, right), slots, strict=True) if cells]
-        return [ln for cells, s in across for ln in self.table_wrap(t, [cells], widths, ink, lay, [s], row)] or (
-            self.table_wrap(t, cells_row, widths, ink, lay, slots, row))  # fmt: skip
+            return [_TLine([], [left, right], slots, row or Attrs(), widths=mine, hug=True)]  # measured: no wrapping
+        out = []
+        for cells, s in zip((left, right), slots, strict=True):
+            if cells:
+                lines = self.table_wrap(t, [cells], widths, ink, lay, [replace(s, first=0, last=1)], row)
+                for ln in lines if len(lines) == 1 else []:  # on a line of its own: its box around its text
+                    ln.hug = True
+                out += lines
+        if not out:  # no text in either cell: a blank line, its marks around nothing
+            out = self.table_wrap(t, cells_row, widths, ink, lay, slots, row)
+            for ln in out:
+                ln.hug = True
+        return out
 
     def table_rows(self, t: Table, head, body, widths: list[int], ink, lay=None):
         """The title's lines and each body row's lines (table_wrap), each also on a grid of character columns: the
@@ -3843,10 +3849,31 @@ class Layout:
             hi = side(end, s.last < last, x + geo.inner + edge)
             return max(0, lo), min(geo.width, hi)
 
+        def hugged(s: _Slot) -> tuple[int, int] | None:  # a row of a table of pairs: around the text, none if blank
+            seg = lines[0].segs[lines[0].slots.index(s)]
+            if not "".join(c.ch for c in seg).strip():
+                return None
+            lo, hi = self.drawn_at(lines[0], s, seg, geo)
+            return max(0, lo - edge), min(geo.width, hi + edge)
+
+        place = hugged if lines[0].hug else box
         whole = (max(0, x - edge), min(geo.width, x + geo.inner + edge))
         mk = _marks_of(lines[0])
+        cells = [(True, place(s)) for s in mk.inverted] + [(False, place(s)) for s in mk.shaded]
         return [*([(True, whole)] if mk.row_invert else []), *([(False, whole)] if mk.row_shade else []),
-                *((True, box(s)) for s in mk.inverted), *((False, box(s)) for s in mk.shaded)]  # fmt: skip
+                *((k, b) for k, b in cells if b)]  # fmt: skip
+
+    @staticmethod
+    def drawn_at(ln: _TLine, s: _Slot, seg: list[Cell], geo: _Geo) -> tuple[int, int]:
+        """Where a cell's text prints on its line, in dots across the table's canvas: as strip() places it."""
+        ink, widths, x = geo.ink, ln.widths or geo.widths, geo.x0 + geo.pad
+        if ink.native:
+            col = sum(widths[: s.first]) + s.first + _offset(s.align, _span(widths, s) - columns(seg))
+            return x + col * ink.unit, x + (col + columns(seg)) * ink.unit
+        x64 = (sum(widths[: s.first]) + s.first) * ink.scale
+        room = geo.inner * 64 - x64 if geo.fill and s.last == len(widths) - 1 else _span(widths, s) * ink.scale
+        at = x64 + max(0, _offset(s.align, room - ink.measure(seg)))
+        return x + at // 64, x + -(-(at + ink.measure(seg)) // 64)
 
     def grid_piece(self, lines: list[_TLine], geo: _Geo) -> Image.Image:
         """style=grid: one row of the table in its cells, the rule under it, the borders and the lines between the
@@ -4398,6 +4425,7 @@ class _TLine:
     view: list[Cell] = field(default_factory=list)  # cells, with the inverted cells' columns inverted
     need: int = 0  # the character columns the table's view grid needs (wider than the paper: its own grid)
     widths: list[int] | None = None  # this line's own column widths (a row of a table of pairs), else the table's
+    hug: bool = False  # a row of a table of pairs: a marked cell's box is around its text (mark_boxes)
 
 
 @dataclass

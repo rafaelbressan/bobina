@@ -140,7 +140,7 @@ def test_an_inverted_right_cell_that_drops_is_boxed_on_its_own_line():
     for font in ("", "{font=Terminus size=16px}\n"):
         res = build(PAIRS + "| VISA CREDITO PARCELADO EM 3X SEM JUROS | SN PB0000X000000 {.invert} |\n" + font)
         im = next(r for r in res.rows if isinstance(r, BitmapRow)).image.convert("1")
-        box = [y for y in range(im.height) if sum(im.getpixel((x, y)) == 0 for x in range(200, im.width)) > 150]
+        box = [y for y in range(im.height) if sum(im.getpixel((x, y)) == 0 for x in range(200, im.width)) > 100]
         assert box and box[0] >= im.height // 2  # the box is on the value's line, not over the left text
         top = _rows_with_black(im, 0, 30)
         assert top and top[0] < im.height // 3  # the left text above it is drawn, black on white
@@ -172,3 +172,45 @@ def test_an_inverted_cell_in_a_proportional_font_is_boxed_around_its_whole_text(
 def test_a_last_column_given_a_width_is_not_widened_to_the_edge():
     res = build("| A | B {width=6ch} |\n|---|--:|\n| x | 12 |\n{font=Terminus size=22px}\n")
     assert _last_ink(res) < 380
+
+
+# --- from break-ui: marks hug their text, and the same text fits the same way ---------------------------------------
+
+
+def _drawn(res):
+    return next(r for r in res.rows if isinstance(r, BitmapRow)).image.convert("1")
+
+
+def _box(im, y: int = 1) -> list[int]:
+    return [x for x in range(im.width) if im.getpixel((x, y)) == 0]  # above the letters: only boxes
+
+
+def test_a_mark_does_not_change_whether_a_row_fits():
+    doc = "---\nfonts: {body: Atkinson Hyperlegible}\n---\n" + PAIRS
+    rows = "| WWWWWWWWWWWWWWWWW | 111 |\n| WWWWWWWWWWWWWWWWW | 111 {.invert} |\n{size=22px}\n"
+    drawn = [r for r in build(doc + rows).rows if isinstance(r, BitmapRow)]
+    assert sum(len(r.text_rows) for r in drawn) == 2  # one line each
+
+
+def test_an_inverted_value_that_drops_is_boxed_around_its_text_not_the_line():
+    for font in ("", "{font=Terminus size=16px}\n"):
+        im = _drawn(build(PAIRS + "| VISA CREDITO PARCELADO EM 3X SEM JUROS | 111 {.invert} |\n" + font))
+        box = _box(im, im.height - 2)
+        assert box and box[0] > im.width * 3 // 4  # around "111" at the right edge
+
+
+def test_an_inverted_left_label_is_boxed_around_its_text():
+    im = _drawn(build(PAIRS + "| SUBTOTAL {.invert} | 88,00 |\n"))
+    box = _box(im)
+    assert box and box[-1] < im.width // 2  # around "SUBTOTAL", not up to the value
+
+
+def test_an_empty_inverted_cell_prints_no_bar():
+    im = _drawn(build(PAIRS + "| A | 1 |\n| {.invert} | {.invert} |\n| B | 2 |\n"))
+    assert not any(all(im.getpixel((x, y)) == 0 for x in range(40, 340)) for y in range(im.height))
+
+
+def test_a_table_of_pairs_in_a_narrow_column_stands():
+    doc = ":::: {.columns}\n::: {.column width=30%}\n" + PAIRS + "| SUBTOTAL | 88,00 |\n| TOTAL | 1.234.567,89 |\n"
+    res = build(doc + ":::\n::: {.column}\ntexto\n:::\n::::\n")
+    assert "L106" not in [n.code for n in res.nudges]  # a value can always go on the line below: never turned
