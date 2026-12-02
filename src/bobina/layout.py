@@ -3428,9 +3428,9 @@ class Layout:
         if shift and not ink.native:  # placed by the dot: .right ends at the paper's edge, .center in its middle
             free_dots = self.W - ink.lead_dots(indent) - geo.inner - 2 * geo.pad
             geo.x0 = ink.lead_dots(indent) + (free_dots if place == "right" else free_dots // 2)
-        if auto and not ink.native and style != "grid" and not t.attrs.has("compact"):  # a raster font's columns
-            geo.inner, geo.fill = max(geo.inner, self.W - geo.x0), True  # leave dots: the last column takes them
-        room = geo.inner * 64 if geo.fill else sum(widths) + len(widths) - 1
+        if lay.fixed[-1] is None and not ink.native and style != "grid" and not t.attrs.has("compact"):
+            geo.inner, geo.fill = max(geo.inner, self.W - geo.x0), True  # a raster font's whole columns leave dots
+        room = geo.inner * 64 if geo.fill else (sum(widths) + len(widths) - 1) * ink.scale  # the ink's measure
         hush = replace(lay, quiet=why in ("squeezed", "cut"), pair_room=room if _pairs(t, head, style, lay) else 0)
         heads, rows = self.table_rows(t, head, body, widths, ink, hush)
         every = [*heads, *(ln for g in rows for ln in g)]
@@ -3567,7 +3567,10 @@ class Layout:
             return self.table_wrap(t, cells_row, widths, ink, lay, slots, row)
         left, right = (_at(cells_row, i, []) for i in range(2))
         total = sum(widths) + 1
-        if left and right and ink.measure(left) + ink.measure([Cell(" ")]) + ink.measure(right) <= lay.pair_room:
+        marked = any(s.invert or s.shade for s in slots)  # its boxes are drawn on whole columns: it fits in them
+        fits = (ink.units(left) + 1 + ink.units(right) <= total if marked
+                else ink.measure(left) + ink.measure([Cell(" ")]) + ink.measure(right) <= lay.pair_room)  # fmt: skip
+        if left and right and fits:
             mine = [total - 1 - ink.units(right), ink.units(right)]  # the right cell ends at the table's edge
             return [_TLine([], [left, right], slots, row or Attrs(), widths=mine)]  # measured whole: no wrapping
         across = [(cells, replace(s, first=0, last=1)) for cells, s in zip((left, right), slots, strict=True) if cells]
@@ -3601,8 +3604,8 @@ class Layout:
                     for s, seg in zip(ln.slots, ln.segs, strict=True):
                         own[id(ln)][s.last] += max(0, columns(seg) - _span(own[id(ln)], s))
         edge = max([sum(grid) + len(grid) - 1, *(sum(g) + len(g) - 1 for g in own.values())])
-        for g in own.values():  # its right cell ends where the others' do
-            g[0] += edge - (sum(g) + len(g) - 1)
+        for g in [*own.values(), *([grid] if own else [])]:  # every line's last cell ends at the same column
+            g[-1 if g is grid else 0] += edge - (sum(g) + len(g) - 1)
         for ln in every:
             mine = own.get(id(ln), grid)
             ln.cells, ln.view = _padded(ln.slots, ln.segs, mine, ln.row.has("invert"))
@@ -3661,14 +3664,22 @@ class Layout:
     def table_marked(self, lines: list[_TLine], geo: _Geo, zebra: bool = False) -> Image.Image:
         """A row drawn with its marks: an inverted row or cell white on one continuous black box (a little paper
         above and below the row, as a title band has), then the grey dots of zebra and .shade behind the text."""
-        boxes = self.mark_boxes(lines, geo)
-        m = int(self.p.get("raster.invert_margin_dots", 4)) if any(inverted for inverted, _ in boxes) else 0
+        m = int(self.p.get("raster.invert_margin_dots", 4)) if any(b[0] for b in self.line_boxes(lines, geo)) else 0
         im = self.table_canvas(lines, geo, m, m)
+        boxes = self.line_boxes(lines, geo, m, im.height)
         _invert_boxes(im, boxes, im.height)
         im = _bw(im)
         if zebra:  # the style's row: as wide as the table's text
             im = imaging.shade(im, (geo.x0, 0, geo.x0 + geo.inner, im.height))
         return _shade_boxes(im, boxes, im.height)
+
+    def line_boxes(self, lines: list[_TLine], geo: _Geo, m: int = 0, height: int = 0) -> list[tuple]:
+        """mark_boxes for each line of a row, over the dots of that line (the first from the top, the last to
+        `height`): a row of a table of pairs whose right cell drops has its cells' marks on their own lines; any
+        other row's lines share their marks, and their boxes join into one."""
+        h = geo.ink.line_h
+        return [(inverted, xs, 0 if i == 0 else m + i * h, height if i == len(lines) - 1 else m + (i + 1) * h)
+                for i, ln in enumerate(lines) for inverted, xs in self.mark_boxes([ln], geo)]  # fmt: skip
 
     def mark_boxes(self, lines: list[_TLine], geo: _Geo) -> list[tuple[bool, tuple[int, int]]]:
         """(inverted, (left, right)) for each box a row marks: the whole row for a {.invert} or {.shade} after it,
@@ -4045,32 +4056,36 @@ def _marks_of(ln: _TLine | None) -> _RowMarks:
 
 
 def _marked(lines: list[_TLine]) -> bool:
-    """Whether a row has an inverted or shaded cell, or an {.invert} or {.shade} after it: then it is drawn."""
-    return bool(_marks_of(lines[0] if lines else None))
+    """Whether a row has an inverted or shaded cell, or an {.invert} or {.shade} after it: then it is drawn (a row of
+    a table of pairs that drops its right cell: on any of its lines)."""
+    return any(_marks_of(ln) for ln in lines)
 
 
 def _kind(lines: list[_TLine], zebra: bool = False) -> str:
     """A drawn row's kind (table_pieces): band when the whole row is white on black, zebra when it has grey dots."""
     mk = _marks_of(lines[0] if lines else None)
     words = ["band"] if mk.row_invert else []
-    if zebra or mk.row_shade or mk.shaded:
+    if zebra or mk.row_shade or any(_marks_of(ln).shaded for ln in lines):
         words.append("zebra")
     return " ".join(words) or "drawn"
 
 
 def _invert_boxes(im: Image.Image, boxes: list, bottom: int) -> None:
-    """A row's inverted boxes (mark_boxes) turned white on black, down to `bottom` (mode L, in place)."""
-    for inverted, (lo, hi) in boxes:
+    """A row's inverted boxes (mark_boxes) turned white on black, down to `bottom`, or over the lines given with
+    them (line_boxes) (mode L, in place)."""
+    for inverted, (lo, hi), *ys in boxes:
+        top, end = ys or (0, bottom)
         if inverted and hi > lo:
-            box = (lo, 0, hi, bottom)
+            box = (lo, top, hi, end)
             im.paste(ImageOps.invert(im.crop(box)), box[:2])
 
 
 def _shade_boxes(im: Image.Image, boxes: list, bottom: int) -> Image.Image:
     """The grey dots of a row's shaded boxes (imaging.shade: kept off the letters and off black)."""
-    for inverted, (lo, hi) in boxes:
+    for inverted, (lo, hi), *ys in boxes:
+        top, end = ys or (0, bottom)
         if not inverted and hi > lo:
-            im = imaging.shade(im, (lo, 0, hi, bottom))
+            im = imaging.shade(im, (lo, top, hi, end))
     return im
 
 
