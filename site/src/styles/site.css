@@ -44,6 +44,7 @@
   --ticket: #f8f4ea;
   --ticket-ink: #1d1b18;
   --shadow: 0 1px 0 #0000000d, 0 10px 24px -14px #3a2f1a66;
+  --edge: #3a2f1a73;
   --body: 'Atkinson Hyperlegible', system-ui, sans-serif;
   --mono: 'Terminus', ui-monospace, 'DejaVu Sans Mono', Menlo, Consolas, monospace;
   --display: 'Spleen', 'Terminus', ui-monospace, monospace;
@@ -61,6 +62,7 @@
     --code-bg: #2c2b28;
     --term: #0f0f0e;
     --shadow: 0 1px 0 #ffffff08, 0 10px 24px -14px #000c;
+    --edge: #000000b3;
   }
 }
 
@@ -399,6 +401,23 @@ pre code {
   display: block;
   overflow-x: auto;
   max-width: 100%;
+}
+/* wider than the page: a shadow on each side that has more to scroll to (the covers scroll with the content and
+   hide the shadow at that end) */
+.prose table,
+.prose pre,
+.source pre {
+  --cover: var(--paper);
+  background:
+    linear-gradient(to right, var(--cover) 40%, #0000) left / 2rem 100% no-repeat local,
+    linear-gradient(to left, var(--cover) 40%, #0000) right / 2rem 100% no-repeat local,
+    radial-gradient(farthest-side at 0 50%, var(--edge), #0000) left / 0.75rem 100% no-repeat scroll,
+    radial-gradient(farthest-side at 100% 50%, var(--edge), #0000) right / 0.75rem 100% no-repeat scroll;
+}
+.prose pre,
+.source pre {
+  --cover: var(--code-bg);
+  background-color: var(--code-bg);
 }
 table {
   border-collapse: collapse;
