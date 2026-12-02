@@ -730,7 +730,7 @@ Every key is optional. Any other key is a **variable** available to the body (`s
 | `\| a \| b \|` tables | printer-font grid, bold titles and a rule (empty titles: none); one `{…}` under it: `style=plain\|receipt\|lines\|grid\|header-invert\|zebra`, `font=Terminus size=16px` (~48 columns on 58 mm), `.compact`, `orientation=`; `chart=line\|bar\|area\|sparkline` and `data=FILE`: [charts](docs/guides/charts.md); a column's `{width=9ch prefix="R$ "}` ends its title cell: [guides/tables.md](docs/guides/tables.md); a cell's or row's `{.invert}`, `span=all`: [table-cells](docs/guides/table-cells.md); [receipts](docs/guides/receipts.md); `bobina help table` |
 | `---` | divider (§3) |
 | `> quote` | `│ ` prefix |
-| `::: {.box}` … `:::`, `:::: {.columns}` | a frame ([layout](docs/guides/layout.md)); blocks side by side ([layout-columns](docs/guides/layout-columns.md), `bobina help layout`); along the roll: `orientation=vertical` |
+| `::: {.box}` … `:::`, `:::: {.columns}` | a frame ([layout](docs/guides/layout.md); `corner=chamfer\|round\|pill` ⚠ not tested on paper); blocks side by side ([layout-columns](docs/guides/layout-columns.md), `bobina help layout`); along the roll: `orientation=vertical` |
 | `![alt](photo.jpg){…}` | image (§6.5) |
 | `:fragile:`, `:wash-30:` … | an **icon**, 2 columns (`{size=3x}`: big); names and meanings: [guides/icons.md](docs/guides/icons.md). Never from code or data; unknown: `M161` |
 | `<!-- comment -->` | ignored |
@@ -769,23 +769,22 @@ Pandoc syntax: `.class`, `key=value`, `key="quoted value"`. They go:
 | `tracking=` | extra space after each character, in dots (≤ 32). Printer font: `ESC SP n`, ×2 at 2× width (not on the MTP-II: `native.tracking_unscaled_at`) | ✓ |
 | `indent=` | left indent: `indent=4` columns, or `indent=3mm` / `24px`; wrapped lines stay aligned | ✓ |
 
-Unknown classes or keys and those a block does not take (`leading=` on a table…) give `M101` and are ignored.
+Unknown classes or keys, and those a block does not take (`leading=` on a table), give `M101`: ignored.
 
 ## 4. Fonts ✓
 
-Three levels, from general to specific:
+Three levels, general to specific:
 
 1. **Roles** in front matter — `body` (paragraphs, lists), `title` (headings), `code` (inline `code` in raster blocks).
 2. **Aliases** — any other name in `fonts:` (`hand: Z003`), used with `{font=hand}` on a block or a span.
 3. **Family names** — `{font="Atkinson Hyperlegible"}`.
 
 `native` (the default for `body` and `title`) is the printer's internal font: fastest, sharpest, lightest on the
-battery. Any other font makes that block raster. A native block with a raster span becomes raster too, drawn
-with the printer-font look.
+battery. Any other font makes that block raster; a raster span does too (its text in the printer-font look).
 
-Fonts are looked up among the **bundled** fonts first (same result on every machine: Atkinson Hyperlegible,
+Fonts are looked up among the **bundled** fonts first (the same on every machine: Atkinson Hyperlegible,
 IBM Plex Mono, Barlow Condensed, Terminus, Spleen, DejaVu Sans), then among installed fonts (fontconfig).
-A font that cannot be found falls back to Atkinson Hyperlegible (`F203`).
+A font not found falls back to Atkinson Hyperlegible (`F203`).
 
 Quality nudges (the profile's printed tests):
 - below a font's **tested minimum** → `F201` with the minimum and the evidence;

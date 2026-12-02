@@ -84,7 +84,7 @@ An order slip, dashed, the title inside:
 - `bobina view FILE` draws it in the terminal: `┌─ TABLE ─┐`, the text, `└───┘` (`.invert`: `┏━┓`; corners:
   `╱╲`, `╭╮`).
 - Text keeps 4 dots clear of a corner: a large one makes the box taller, a pill moves its text in. A
-  corner over half the box is made smaller (`M101`). Lines, `.invert`, `.shade` and titles follow the corners.
+  `radius=` over half the box is made smaller (`M101`). Lines, `.invert`, `.shade` and titles follow the corners.
 - In an `.invert` box, `.invert` on an image swaps it back, on text does nothing (`M101`); raster text under 20 px
   or not bold: `F204`; a code stays black on white, so it scans (`Q114`, `Q115`).
 - Text on `.shade`: prefer bold, thin strokes fade on the grey (MTP-II, 18/11).
