@@ -12,7 +12,8 @@ export function inline(md: string, from = 'README.md'): string {
   const parts = md.replace(/\s+/g, ' ').trim().split(/(`[^`]+`)/);
   return parts
     .map((p, i) => {
-      if (i % 2) return `<code>${escape(p.slice(1, -1))}</code>`;
+      // short spans never break, as in the docs (links-plugin.ts): `--set` must not become `--` + `set`
+      if (i % 2) return `<code${p.length - 2 <= 28 ? ' class="nw"' : ''}>${escape(p.slice(1, -1))}</code>`;
       return escape(p)
         .replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>')
         .replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (_, text, href) => `<a href="${siteLink(href, from) ?? href}">${text}</a>`);
