@@ -220,6 +220,7 @@ a:hover {
   }
   .menu-panel .search input {
     width: 100%;
+    font-size: 1rem; /* under 16px, Safari on a phone zooms the page when the field takes focus */
   }
   .menu-panel .search {
     margin: 0;
