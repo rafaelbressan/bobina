@@ -38,6 +38,10 @@ const lines = (s: string) => s.split('\n').length;
         cmd.textContent = full.slice(0, i);
         await wait(18 + Math.random() * 30);
       }
+      if (!fig.dataset.typed) {
+        fig.dataset.typed = '1';
+        fig.dispatchEvent(new CustomEvent('cast:typed', { bubbles: true })); // the first command is on screen
+      }
       await wait(260);
       step.classList.add('is-out');
       const t = parseFloat(getComputedStyle(step).getPropertyValue('--t')) || 0.6;
@@ -57,7 +61,7 @@ const lines = (s: string) => s.split('\n').length;
           play(e.target as HTMLElement);
         }
       },
-      { threshold: 0.35 },
+      { threshold: 0 }, // as soon as any of it is in the window
     );
     for (const fig of document.querySelectorAll<HTMLElement>('[data-cast]')) {
       fig.classList.add('is-armed');

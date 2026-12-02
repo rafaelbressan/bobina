@@ -47,10 +47,10 @@ const dur = Math.min(3.2, 0.7 + height / 500).toFixed(2);
           const el = e.target as HTMLElement;
           seen.unobserve(el);
           const cast = el.dataset.after && document.getElementById(el.dataset.after);
-          // the cast prints it: wait for its command when it is playing, otherwise print now
+          // the cast prints it: the paper comes out once its command line is on screen, never before
           setTimeout(() => {
-            if (cast && cast.classList.contains('is-playing')) {
-              cast.addEventListener('cast:done', () => start(el), { once: true });
+            if (cast && !cast.dataset.typed && cast.classList.contains('is-armed')) {
+              cast.addEventListener('cast:typed', () => start(el), { once: true });
               setTimeout(() => start(el), 20000); // never leave the paper in the printer
             } else start(el);
           }, 150);
