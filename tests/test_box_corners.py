@@ -261,3 +261,76 @@ def test_the_paper_strip_builds_and_only_notes_what_is_untested():
     assert set(n.code for n in res.nudges) <= {"P301", "F206"}
     assert len([r for r in res.rows if isinstance(r, BitmapRow) and r.kind == "box"]) >= 5
     assert 50 <= preview.render(res.rows, res.profile).height * 25.4 / 203 <= 80  # mm: "about 7 cm"
+
+
+# --- review fixes ------------------------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("corner", ["chamfer", "round"])
+def test_the_default_radius_is_never_said(corner):
+    for src in (f"::: {{.box corner={corner}}}\n:::\n", f"::: {{.box corner={corner}}}\n\n:::\n"):
+        res = build(src)
+        assert said(res) == [], src  # the writer never wrote radius=: the corner is made to fit, silently
+
+
+def test_a_radius_too_large_names_the_side_that_limits_it():
+    (msg,) = said(build("::: {.box corner=chamfer radius=25mm}\nx\n:::\n"))
+    assert "half the box's height" in msg  # one line: the height limits it, not the 32-letter width
+    (msg,) = said(build("::: {.box corner=chamfer radius=25mm width=6ch}\n" + "line\n\n" * 12 + ":::\n"))
+    assert "half the box's width" in msg  # 12 lines in 6 letters: the width does
+
+
+def test_radius_with_a_wrong_corner_is_said_too():
+    res = build("::: {.box corner=hexagon radius=2mm}\nx\n:::\n")
+    assert said(res) == ["corner=hexagon is not a value it takes: square corners, the default",
+                         "radius= does nothing without corner=chamfer or round"]  # fmt: skip
+
+
+def turned_qr(settings: str, length: str) -> tuple[int, list[str]]:
+    data = "https://example.com/" + "x" * 65
+    src = (f":::: {{.columns orientation=vertical length={length}}}\n::: {{.column}}\n::: {{.box {settings}}}\n"
+           f"```qr {{width=full}}\n{data}\n```\n:::\n:::\n::::\n")  # fmt: skip
+    res = build(src)
+    labels = [r for r in res.rows if isinstance(r, BitmapRow) and r.kind == "columns"]
+    return len(labels), [n.code for n in res.nudges]
+
+
+@pytest.mark.parametrize("settings, length", [("corner=chamfer radius=8mm", "50mm"), ("corner=pill", "60mm")])
+def test_a_qr_in_a_turned_label_leaves_room_for_the_corners(settings, length):
+    assert turned_qr("", length) == (1, [])  # without corners: one label
+    n, said_ = turned_qr(settings, length)
+    assert n == 1 and "L112" not in said_  # the QR is laid out smaller, the box still fits the label
+
+
+@pytest.mark.parametrize("settings, title", [
+    ("corner=chamfer radius=large", "ABCDEFGHIJKLMNOPQRSTUVWXYZABCD"),  # 30 letters: the whole line inside
+    ("corner=pill width=half", "SERVED BY ANA AND BRUNO TODAY AT TABLE FOUR"),  # a pill as tall as its band
+])  # fmt: skip
+def test_a_band_title_keeps_clear_of_the_corners(settings, title):
+    b = box(f'::: {{.box {settings} title="{title}" title-style=band}}\nx\n:::\n')
+    im, h = b.image, b.image.height
+    corner = "pill" if "pill" in settings else "chamfer"
+    w = next(x for x in range(W - 1, 0, -1) if any(black(im, x, y) for y in range(h))) + 1  # the box's width
+    reach = min(w, h) // 2 if corner == "pill" else 24
+    end = next(y for y in range(3, h) if all(not black(im, x, y) for x in range(w // 4, 3 * w // 4)))  # the band's
+    for x in range(w):  # end: the first row of white room under it
+        for y in range(end):
+            near = imaging.corner_inside(w, h, corner, reach, x, y, 3)
+            if near and not imaging.corner_inside(w, h, corner, reach, x, y, 5):
+                assert black(im, x, y), (x, y)  # the band is black there: no white letter by the line
+
+
+def test_an_inverted_box_with_corners_is_not_dark_in_its_corners():
+    b = one(".invert corner=round radius=large", "a\n\nb\n\nc")
+    assert b.dark and all(not (x0 <= 0 < x1 and y0 <= 0 < y1) for x0, y0, x1, y1 in b.dark)
+    h = b.image.height
+    assert any(x0 <= W // 2 < x1 and y0 <= 0 < y1 for x0, y0, x1, y1 in b.dark)  # its middle is still dark
+    assert any(x0 <= 0 < x1 and y0 <= h // 2 < y1 for x0, y0, x1, y1 in b.dark)
+
+
+def test_a_corner_too_large_to_clear_is_said_and_the_room_has_a_limit():
+    res = build("::: {.box corner=round radius=50mm}\n" + "line\n\n" * 30 + ":::\n")  # 192 dots round
+    assert said(res) == ["radius=50mm is more than half the box's width: 192 dots used",
+                         "corner=round: what the box holds is too tall to keep clear of its corners"]  # fmt: skip
+    plain = one("", "\n\n".join(["line"] * 30)).image
+    assert one("corner=round radius=50mm", "\n\n".join(["line"] * 30)).image.height <= plain.height + 2 * 96
