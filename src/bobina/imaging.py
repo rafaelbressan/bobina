@@ -405,10 +405,11 @@ def corner_mask(w: int, h: int, corner: str, k: int, inset: int = 0) -> Image.Im
     return m
 
 
-def corner_inside(w: int, h: int, corner: str, k: int, x: float, y: float, inset: float) -> bool:
-    """Whether the point (x, y) of a box w x h with these corners is `inset` dots or more inside its edge."""
+def corner_inside(w: int, h: int, corner: str, k: int, x: float, y: float, inset: float, sides: bool = True) -> bool:
+    """Whether the point (x, y) of a box w x h with these corners is `inset` dots or more inside its edge (sides=False:
+    inside its corners' diagonal or arc only, however near its straight sides)."""
     u, v = min(x, w - 1 - x), min(y, h - 1 - y)  # from the nearest side, and from the nearest top or bottom
-    if u < inset or v < inset:
+    if sides and (u < inset or v < inset):
         return False
     if corner == "chamfer":
         return u + v >= k + inset * math.sqrt(2)

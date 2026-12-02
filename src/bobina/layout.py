@@ -1367,12 +1367,13 @@ class Layout:
             y += max(2, BOX_ROOM - edges[0], under) + pads[0]
             return y, y + body_h + max(2, BOX_ROOM - edges[1]) + pads[1] + stroke
 
-        def clear(band_im, body, side: int) -> tuple:
+        def clear(band_im, body, side: int, qrs: list) -> tuple:
             """How the corners fit: (the room added above and below what the box holds and above its band title's
             letters, the corners' reach, the box's height, whether its ink keeps CORNER_ROOM inside the line). A
             chamfer or round corner takes the radius asked, or half the box (one a few dots short grows to take
             it); then the room grows a dot at a time (arithmetic only) until each corner of the ink's box, and of
-            the band's letters, is inside: at most CORNER_ROOM_MOST. A pill's ends grow with that room."""
+            the band's letters, is inside: at most CORNER_ROOM_MOST. A pill's ends grow with that room. A QR
+            (`qrs`, _qr_inks) keeps 4 modules of white between its ink and a corner's line, its quiet zone."""
             edges = _blank_edges(body) if body is not None else None
             ink = ImageOps.invert(body.convert("L")).getbbox() if body is not None else None
             letters = band_im.convert("L").getbbox() if band_im is not None else None  # white on the black band
@@ -1387,15 +1388,23 @@ class Layout:
             def reach(hh: int) -> int:
                 return min(width, hh) // 2 if corner == "pill" else k
 
-            def inside(box, x0: int, y0: int, hh: int) -> list[bool]:  # (top corners, bottom corners) of the box
-                return [all(imaging.corner_inside(width, hh, corner, reach(hh), x0 + x, y0 + yy - ftop, d)
-                            for x in (box[0], box[2] - 1)) for yy in (box[1], box[3] - 1)]  # fmt: skip
+            def inside(box, x0: int, y0: int, hh: int, dd: int = d, sides: bool = True) -> list[bool]:  # (its top
+                return [
+                    all(
+                        imaging.corner_inside(width, hh, corner, reach(hh), x0 + x, y0 + yy - ftop, dd, sides)
+                        for x in (box[0], box[2] - 1)
+                    )
+                    for yy in (box[1], box[3] - 1)
+                ]  # corners, its bottom ones)
 
             fits = True
             while ink or letters:
                 y, height = geometry(band_h, edges, body_h, pads)
                 hh = height - ftop
                 ok = inside(ink, side, y, hh) if ink else [True, True]
+                for q in qrs:  # a QR: 4 modules from the diagonal or the arc (its quiet zone; the sides: as before)
+                    clear_q = inside(q, side, y, hh, max(d, stroke + 4 * q[4]), False)
+                    ok = [ok[0] and clear_q[0], ok[1] and clear_q[1]]
                 up = inside(letters, side, top + stroke + pads[2], hh) if letters else [True, True]
                 if all(ok) and all(up):
                     break
@@ -1410,27 +1419,41 @@ class Layout:
             laid = lay(width - 2 * side)
             pads, reach, height, fits = (0, 0, 0), 0, 0, True
         else:  # laid out apart (trial) until it fits its corners, then its problems said once
-            more = int(corner == "pill" and width - 2 * (side + cw) >= 4 * cw)  # a pill: a letter more of room
-            spare = 0
-            for _ in range(8):
+            more = 0
+            if corner == "pill" and width - 2 * (side + cw) >= 4 * cw:  # a letter more of room at a pill's round
+                plain = self.trial(lambda: lay(width - 2 * side))[0][6]  # ends, unless it costs the text a line (or
+                less = self.trial(lambda: lay(width - 2 * (side + cw)))[0][6]  # a code its size): then the room
+                more = int(_tall(plain) == _tall(less))  # above and below keeps the text clear of the ends
+            spare, first = 0, None
+            for _ in range(12):
                 at = side + more * cw
                 laid, said = self.trial(lambda at=at, s=spare: lay(width - 2 * at, s))
-                pads, reach, height, fits = clear(laid[2], laid[6], at)
+                qrs = _qr_inks(laid[3], laid[5])
+                first = min((q[4] for q in qrs), default=0) if first is None else first
+                pads, reach, height, fits = clear(laid[2], laid[6], at, qrs)
                 if turned and sum(pads) > spare:  # the room the corners take comes out of the label's height
                     spare = sum(pads)
-                elif corner == "pill" and max(pads[:2]) > ch // 2 and width - 2 * (at + cw) >= 4 * cw and more < 4:
-                    more += 1  # a taller pill keeps its text further in
+                elif qrs and (not fits or max(pads[:2]) > ch // 2) and width - 2 * (at + cw) >= 4 * cw:
+                    more += 1  # a QR further in, smaller: its quiet zone clear of the corners
                 else:
                     break
             self.hear(said)
             side += more * cw
+            used = min((q[4] for q in qrs), default=0)
+            if qrs and used < first:
+                self.n.add("Q103", f"QR in a box with corner={corner}: module reduced to {used}, its quiet zone clear "
+                           "of the corners", line, "a square box, or corner=round radius=small")  # fmt: skip
         inner = width - 2 * side
         band, band_pics, band_im, rows, raws, pics, body = laid
         if corner and corner != "pill" and reach < asked_r and "radius" in a.kv:  # the default: made to fit
             limit = "width" if width // 2 <= (height - ftop) // 2 else "height"
             self.n.add("M101", f"radius={a.kv['radius']} is more than half the box's {limit}: {reach} dots used",
                        line, "a smaller radius=, or corner=pill: ends as round as the box is tall")  # fmt: skip
-        if not fits:
+        if not fits and corner == "pill":
+            lines = sum(1 for r in rows if not isinstance(r, FeedRow))
+            self.n.add("M101", f"corner=pill around {lines} lines: its ends come too close to the text", line,
+                       "corner=round keeps the text clear; or less in the box")  # fmt: skip
+        elif not fits:
             self.n.add("M101", f"corner={corner}: what the box holds is too tall to keep clear of its corners", line,
                        "corner=round with a smaller radius=, a wider box, or less in it")  # fmt: skip
         codes = _code_spans(rows, pics)
@@ -1468,13 +1491,15 @@ class Layout:
             im = Image.new("L", (width, height), 255)
             for part, x, py in parts:
                 im.paste(part, (x, py))
+            if a.has("shade") and not dark:  # the grey before the line: kept 2 dots inside it, all along the corners
+                grey = imaging.shade(im, (stroke + 2, shade_top + 2, width - stroke - 2, height - stroke - 2))
+                im = Image.composite(grey, im, _corner_area(width, height, ftop, corner, reach, stroke + 2))
             if not dark:
                 line_im = imaging.cornered_frame(width, height, style, t, top, corner, reach)
                 im = ImageChops.darker(im, line_im.convert("L"))
-        if a.has("shade") and not dark:  # the whole inside, 2 dots clear of the frame; the halo: off the letters
-            grey = imaging.shade(im, (stroke + 2, shade_top + 2, width - stroke - 2, height - stroke - 2))
-            inside = _corner_area(width, height, ftop, corner, reach, stroke + 2) if corner else None
-            im = grey if inside is None else Image.composite(grey, im, inside)  # (and inside the corners)
+        if a.has("shade") and not dark and not corner:  # the whole inside, 2 dots clear of the frame; the halo: off
+            # the letters
+            im = imaging.shade(im, (stroke + 2, shade_top + 2, width - stroke - 2, height - stroke - 2))
         shown = (self.border_title(im, title, line, top, stroke, title_y, dark or self.dark, reach)
                  if on_border else "")  # fmt: skip
         if dark:  # one black band from edge to edge, no white between its blocks; a band title stays as it is
@@ -1558,7 +1583,11 @@ class Layout:
             self.n.add("M101", not_a_value("radius", a.kv["radius"], "medium, the default"), line, CORNER_HINT)
             return corner, medium
         dots = self.p.mm_to_dots(n) if unit == "mm" else round(n)
-        return (corner, dots) if dots > 0 else ("", 0)  # radius=0: square corners, as asked
+        if dots <= 0:  # square corners, as asked: said, as corner= then does nothing
+            self.n.add("M101", f"radius={a.kv['radius']}: square corners; leave out corner=", line,
+                       "corner=round radius=small")  # fmt: skip
+            return "", 0
+        return corner, dots
 
     def box_width(self, a: Attrs, line: int, room: int) -> int:
         """width= of a box, of the room it has (a quote's or a list's is narrower than the paper): full, half,
@@ -4083,6 +4112,26 @@ def _length(text: str) -> tuple[float, str] | None:
     except ValueError:
         return None
     return (n, unit) if math.isfinite(n) and n >= 0 else None
+
+
+def _tall(body) -> int:
+    """The height of what a box holds (0: nothing)."""
+    return 0 if body is None else body.height
+
+
+def _qr_inks(rows: list, pics: list) -> list:
+    """The ink of each raster QR these rows draw, stacked as stacked() stacks them: (x0, y0, x1, y1, module). Its
+    picture carries 2 modules of white above and below (imaging.qr_image border=2): the module is a quarter of them.
+    An inverted box's QR tile is white to its edges: module 0, kept CORNER_ROOM clear as text is."""
+    out, y = [], 0
+    for r, im in zip(rows, pics, strict=True):
+        if im is None:
+            continue
+        box = ImageOps.invert(im.convert("L")).getbbox() if isinstance(r, BitmapRow) and r.kind == "qr" else None
+        if box:
+            out.append((box[0], y + box[1], box[2], y + box[3], (im.height - (box[3] - box[1])) // 4))
+        y += im.height
+    return out
 
 
 def _corner_area(width: int, height: int, top: int, corner: str, reach: int, inset: int = 0) -> Image.Image:

@@ -334,3 +334,75 @@ def test_a_corner_too_large_to_clear_is_said_and_the_room_has_a_limit():
                          "corner=round: what the box holds is too tall to keep clear of its corners"]  # fmt: skip
     plain = one("", "\n\n".join(["line"] * 30)).image
     assert one("corner=round radius=50mm", "\n\n".join(["line"] * 30)).image.height <= plain.height + 2 * 96
+
+
+# --- break-ui fixes ----------------------------------------------------------------------------------------------
+
+
+def body_lines(b: BitmapRow) -> int:
+    """The lines of text a box's view holds (its band title's left out)."""
+    return sum(1 for r in b.box.rows if getattr(r, "kind", "") != "band" and r.__class__.__name__ != "FeedRow")
+
+
+def test_a_tall_pill_keeps_its_text_room_and_clears_its_ends_by_height():
+    b = box(
+        "::: {.box corner=pill width=half}\nbartholomew.fitzgerald@northwind-industries-holdings.example.com\n:::\n"
+    )
+    assert b.box.inner >= 192 - 2 * 24  # no more than the letter a one-line pill takes off each side
+    plain = box("::: {.box width=half}\nbartholomew.fitzgerald@northwind-industries-holdings.example.com\n:::\n")
+    assert body_lines(b) <= body_lines(plain) + 1
+
+
+def test_a_short_value_in_a_pill_stays_on_one_line():
+    cells = ["1", "OK", "ab", "::: {.box corner=pill .invert}\nR$ 9,90 {size=2x}\n:::"]
+    src = (
+        ":::: {.columns}\n"
+        + "".join(
+            f"::: {{.column{w}}}\n{c}\n:::\n"
+            for w, c in zip([" width=10%", " width=15%", " width=20%", ""], cells, strict=True)
+        )
+        + "::::\n"
+    )  # the last column 16 letters wide: 7 letters at 2x fit one line, not with a letter off each side
+    (cols,) = [r for r in build(src).rows if isinstance(r, BitmapRow) and r.kind == "columns"]
+    (pill,) = [r for r in cols.columns.columns[3].rows if isinstance(r, BitmapRow) and r.kind == "box"]
+    assert body_lines(pill) == 1
+
+
+def test_a_pill_that_cannot_keep_its_text_clear_says_so():
+    res = build("::: {.box corner=pill}\n" + ("W" * 28 + "\n\n") * 5 + ":::\n")  # 5 full lines
+    assert "corner=pill around 5 lines: its ends come too close to the text" in said(res)
+
+
+def test_a_qr_in_a_pill_keeps_4_modules_clear_and_says_its_size():
+    res = build("::: {.box corner=pill}\n```qr {width=full}\nhttps://example.com/r/1\n```\n:::\n")
+    (msg,) = [n.message for n in res.nudges if n.code == "Q103"]
+    assert msg.startswith("QR in a box with corner=pill: module reduced to ")
+    mod = int(msg.split("module reduced to ")[1].split(",")[0])
+    (b,) = [r for r in res.rows if isinstance(r, BitmapRow) and r.kind == "box"]
+    im, h = b.image, b.image.height
+    ink = [
+        (x, y)
+        for x in range(W)
+        for y in range(h)
+        if black(im, x, y) and imaging.corner_inside(W, h, "pill", h // 2, x, y, 6)
+    ]  # the QR's, not the line's
+    xs, ys = [x for x, _ in ink], [y for _, y in ink]
+    for x in (min(xs), max(xs)):
+        for y in (min(ys), max(ys)):
+            assert imaging.corner_inside(W, h, "pill", h // 2, x, y, 2 + 4 * mod, sides=False), (x, y, mod)
+
+
+def test_radius_0_says_the_corners_are_square():
+    res = build("::: {.box corner=round radius=0}\nx\n:::\n")
+    assert said(res) == ["radius=0: square corners; leave out corner="]
+
+
+def test_shade_follows_a_round_corner():
+    im = one("corner=round radius=large thickness=3 .shade", "sombreada com borda grossa").image
+    grey = 0
+    for y in range(8, 15):  # beside the arc, above the letters: the frame's run of ink, then the grey
+        x = next(x for x in range(W) if black(im, x, y))
+        while black(im, x, y):
+            x += 1
+        grey += any(black(im, xx, y) for xx in range(x + 2, 19))
+    assert grey  # the grey reaches the arc (2 dots clear of it), as on the straight sides
