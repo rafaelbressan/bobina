@@ -92,8 +92,11 @@ a {
   text-decoration-thickness: 1px;
   text-underline-offset: 3px;
 }
-a:hover {
-  text-decoration-style: solid;
+/* hover only where there is a pointer that hovers: on a phone a tap would leave it stuck on */
+@media (hover: hover) and (pointer: fine) {
+  a:hover {
+    text-decoration-style: solid;
+  }
 }
 :focus-visible {
   outline: 2px solid var(--ink);
@@ -153,10 +156,15 @@ a:hover {
   text-decoration: none;
   padding: 0.1rem 0.2rem;
 }
-.nav a:hover,
 .nav a[aria-current] {
   background: var(--ink);
   color: var(--paper);
+}
+@media (hover: hover) and (pointer: fine) {
+  .nav a:hover {
+    background: var(--ink);
+    color: var(--paper);
+  }
 }
 .search {
   margin-left: auto;
@@ -304,9 +312,13 @@ a:hover {
 .toc a {
   text-decoration: none;
 }
-.side a:hover,
 .side a[aria-current] {
   text-decoration: underline;
+}
+@media (hover: hover) and (pointer: fine) {
+  .side a:hover {
+    text-decoration: underline;
+  }
 }
 .side a[aria-current] {
   font-weight: 700;
@@ -485,9 +497,18 @@ hr {
   gap: 0.4rem;
   align-items: center;
 }
-.btn:hover {
-  background: var(--ink);
-  color: var(--paper);
+@media (hover: hover) and (pointer: fine) {
+  .btn:hover {
+    background: var(--ink);
+    color: var(--paper);
+  }
+}
+/* pressed: the button gives a little, at once */
+.btn {
+  transition: transform 120ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+.btn:active {
+  transform: scale(0.97);
 }
 .btn small {
   font-family: var(--mono);
@@ -803,9 +824,11 @@ hr {
   background: var(--ink);
   color: var(--paper);
 }
-.cta .btn.solid:hover {
-  background: transparent;
-  color: var(--ink);
+@media (hover: hover) and (pointer: fine) {
+  .cta .btn.solid:hover {
+    background: transparent;
+    color: var(--ink);
+  }
 }
 
 .band {

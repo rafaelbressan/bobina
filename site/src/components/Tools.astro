@@ -11,11 +11,11 @@ const { md, tokens, source, sourceLabel } = Astro.props;
 
 <div class="tools">
   <button type="button" class="btn" data-copy-md={md} hidden>
-    Copy for AI <small>~{tokens.toLocaleString('en-US')} tokens</small>
+    <span data-label>Copy for AI</span> <small>~{tokens.toLocaleString('en-US')} tokens</small>
   </button>
   <a class="btn" href={md} type="text/markdown">View as Markdown</a>
   {source && <a class="btn" href={source}>{sourceLabel ?? 'Source'}</a>}
-  <output aria-live="polite"></output>
+  <output aria-live="polite" class="visually-hidden"></output>
 </div>
 
 <script>
@@ -24,6 +24,19 @@ const { md, tokens, source, sourceLabel } = Astro.props;
     if (!navigator.clipboard) continue;
     button.hidden = false;
     const status = button.parentElement!.querySelector('output')!;
+    const label = button.querySelector<HTMLElement>('[data-label]')!;
+    let timer = 0;
+    // the button says what happened, for 1.5 s; the output says it to screen readers (cleared first, so a second
+    // copy is announced again) and is shown only when the copy failed
+    const say = (ok: boolean, text: string) => {
+      button.style.minWidth = `${button.offsetWidth}px`; // the label changes, the button keeps its width
+      label.textContent = ok ? 'Copied ✓' : 'Not copied';
+      status.textContent = '';
+      status.classList.toggle('visually-hidden', ok);
+      requestAnimationFrame(() => (status.textContent = text));
+      clearTimeout(timer);
+      timer = window.setTimeout(() => (label.textContent = 'Copy for AI'), 1500);
+    };
     button.addEventListener('click', async () => {
       const text = fetch(button.dataset.copyMd!).then((r) => {
         if (!r.ok) throw new Error(String(r.status));
@@ -35,9 +48,9 @@ const { md, tokens, source, sourceLabel } = Astro.props;
         } else {
           await navigator.clipboard.writeText(await text);
         }
-        status.textContent = 'Copied: paste it into your AI.';
+        say(true, 'Copied: paste it into your AI.');
       } catch {
-        status.textContent = 'Could not copy: open “View as Markdown” instead.';
+        say(false, 'Could not copy: open “View as Markdown” instead.');
       }
     });
   }
