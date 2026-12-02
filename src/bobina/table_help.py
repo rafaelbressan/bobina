@@ -68,7 +68,11 @@ SPAN = (
     "it is written: write one empty cell for each column before it; the cells after it need not be written"
 )
 
-NO_TITLE = 'Leave the title cells empty (| | |): no title row, no rule. Settings still go there: | | {prefix="R$ "} |'
+NO_TITLE = (
+    'Leave the title cells empty (| | |): no title row, no rule. Settings still go there: | | {prefix="R$ "} |. '
+    "Two columns, the second --:, are pairs: each row splits the line by its own text, the right cell at the "
+    "right edge, on the line below when both do not fit"
+)
 
 EXAMPLE = """\
 | Qty | Item | Price {width=8ch} |

@@ -3274,6 +3274,12 @@ class Layout:
         else:
             unit = f" in {ink.fam} {ink.px}px columns"
         total = f"{used} along the paper" if turned else f"{used} of {lay.room}"
+        if not turned and _pairs(t, head, style, lay):
+            self.n.add("L108", f"a table of pairs{unit or ' in printer-font columns'}: each row splits its {used} "
+                       "columns by its own text, the right cell at the right edge (on the line below when both do "
+                       "not fit)", t.line,
+                       "a width= keeps one set of columns for every row: | | {width=9ch} |")  # fmt: skip
+            return
         what = "turned table, column widths" if turned else "column widths"
         self.n.add("L108", f"{what}{unit}: {' · '.join(names)} ({extra} = {total})", t.line,
                    'width= at the end of a title cell sets a column: | Price {width=9ch} |')  # fmt: skip
@@ -3419,7 +3425,13 @@ class Layout:
         shift = {"center": free // 2, "right": free}.get(place, 0) if t.attrs.has("compact") or not auto else 0
         self.table_note(t, head, widths, ink, lay, style, turned=False)
         geo = _Geo.of(t, style, ink, widths, self.W, ink.lead_dots(indent) + ink.dots(shift))
-        hush = replace(lay, quiet=why in ("squeezed", "cut"))
+        if shift and not ink.native:  # placed by the dot: .right ends at the paper's edge, .center in its middle
+            free_dots = self.W - ink.lead_dots(indent) - geo.inner - 2 * geo.pad
+            geo.x0 = ink.lead_dots(indent) + (free_dots if place == "right" else free_dots // 2)
+        if auto and not ink.native and style != "grid" and not t.attrs.has("compact"):  # a raster font's columns
+            geo.inner, geo.fill = max(geo.inner, self.W - geo.x0), True  # leave dots: the last column takes them
+        room = geo.inner * 64 if geo.fill else sum(widths) + len(widths) - 1
+        hush = replace(lay, quiet=why in ("squeezed", "cut"), pair_room=room if _pairs(t, head, style, lay) else 0)
         heads, rows = self.table_rows(t, head, body, widths, ink, hush)
         every = [*heads, *(ln for g in rows for ln in g)]
         # the terminal views: a table in a raster font is a map of the paper when every line of it fits there
@@ -3544,6 +3556,24 @@ class Layout:
         return [_TLine([], [w[k] if k < len(w) else [] for w in wrapped], slots, row or Attrs())
                 for k in range(max(len(p) for p in wrapped))]  # fmt: skip
 
+    def pair_wrap(self, t: Table, cells_row: list[list[Cell]], widths: list[int], ink, lay=None, slots=None,
+                  row: Attrs | None = None) -> list[_TLine]:  # fmt: skip
+        """A row of a table of pairs (_pairs): the left and the right cell on one line when both fit with a column
+        of space between them, the right one as wide as its text and the left taking the rest; else each on lines
+        of their own across the table, the left first, then the right (aligned as its column). A span is one cell
+        across both columns, as in any table."""
+        slots = slots or [_Slot(i, i, _at(t.aligns, i, "left")) for i in range(len(widths))]
+        if len(slots) != 2:
+            return self.table_wrap(t, cells_row, widths, ink, lay, slots, row)
+        left, right = (_at(cells_row, i, []) for i in range(2))
+        total = sum(widths) + 1
+        if left and right and ink.measure(left) + ink.measure([Cell(" ")]) + ink.measure(right) <= lay.pair_room:
+            mine = [total - 1 - ink.units(right), ink.units(right)]  # the right cell ends at the table's edge
+            return [_TLine([], [left, right], slots, row or Attrs(), widths=mine)]  # measured whole: no wrapping
+        across = [(cells, replace(s, first=0, last=1)) for cells, s in zip((left, right), slots, strict=True) if cells]
+        return [ln for cells, s in across for ln in self.table_wrap(t, [cells], widths, ink, lay, [s], row)] or (
+            self.table_wrap(t, cells_row, widths, ink, lay, slots, row))  # fmt: skip
+
     def table_rows(self, t: Table, head, body, widths: list[int], ink, lay=None):
         """The title's lines and each body row's lines (table_wrap), each also on a grid of character columns: the
         printer font's columns (what prints natively), or, for a table in a raster font, columns as wide as they
@@ -3551,19 +3581,32 @@ class Layout:
         widening the last column it covers), so the terminal views show every cell whole, lined up. A standing
         table whose grid fits the paper's columns is shown as a map of the paper instead (paper_map)."""
         heads = self.table_wrap(t, head, widths, ink, lay, lay and lay.head_slots, t.head_row) if head else []
-        groups = [self.table_wrap(t, r, widths, ink, lay, lay and _at(lay.slots, k), _row(t, k))
-                  for k, r in enumerate(body)]  # fmt: skip
+        wrap = self.pair_wrap if lay and lay.pair_room else self.table_wrap
+        groups = [wrap(t, r, widths, ink, lay, lay and _at(lay.slots, k), _row(t, k)) for k, r in enumerate(body)]
         every = [*heads, *(ln for g in groups for ln in g)]
         grid = list(widths)
         if not ink.native:
-            alone = [(s.first, seg) for ln in every for s, seg in zip(ln.slots, ln.segs, strict=True) if s.alone]
+            alone = [(s.first, seg) for ln in every if ln.widths is None
+                     for s, seg in zip(ln.slots, ln.segs, strict=True) if s.alone]  # fmt: skip
             grid = [max([w, *(columns(seg) for i, seg in alone if i == c)]) for c, w in enumerate(widths)]
             for ln in every:
-                for s, seg in zip(ln.slots, ln.segs, strict=True):
-                    grid[s.last] += max(0, columns(seg) - _span(grid, s))
+                if ln.widths is None:
+                    for s, seg in zip(ln.slots, ln.segs, strict=True):
+                        grid[s.last] += max(0, columns(seg) - _span(grid, s))
+        own = {}  # a row of a table of pairs: its own grid, every letter of it shown
         for ln in every:
-            ln.cells, ln.view = _padded(ln.slots, ln.segs, grid, ln.row.has("invert"))
-            ln.need = sum(grid) + len(grid) - 1
+            if ln.widths is not None:
+                own[id(ln)] = list(ln.widths)
+                if not ink.native:
+                    for s, seg in zip(ln.slots, ln.segs, strict=True):
+                        own[id(ln)][s.last] += max(0, columns(seg) - _span(own[id(ln)], s))
+        edge = max([sum(grid) + len(grid) - 1, *(sum(g) + len(g) - 1 for g in own.values())])
+        for g in own.values():  # its right cell ends where the others' do
+            g[0] += edge - (sum(g) + len(g) - 1)
+        for ln in every:
+            mine = own.get(id(ln), grid)
+            ln.cells, ln.view = _padded(ln.slots, ln.segs, mine, ln.row.has("invert"))
+            ln.need = sum(mine) + len(mine) - 1
         return heads, groups
 
     def table_pieces(self, head: list[_TLine], body: list[list[_TLine]], geo: _Geo) -> tuple[list, list, list, list]:
@@ -3635,7 +3678,8 @@ class Layout:
             return []
         ink = geo.ink
         x, edge = geo.x0 + geo.pad, geo.pad if geo.style == "grid" else int(self.p.get("raster.invert_margin_dots", 4))
-        last = len(geo.widths) - 1
+        widths = lines[0].widths or geo.widths
+        last = len(widths) - 1
 
         def side(at: int, inside: bool, outer: int) -> int:  # at: a column boundary in units, past the gap or not
             if not inside:
@@ -3643,8 +3687,8 @@ class Layout:
             return x + ink.dots(at - 1) + (ink.dots(at) - ink.dots(at - 1)) // 2
 
         def box(s: _Slot) -> tuple[int, int]:
-            start = sum(geo.widths[: s.first]) + s.first
-            end = sum(geo.widths[: s.last + 1]) + s.last + 1
+            start = sum(widths[: s.first]) + s.first
+            end = sum(widths[: s.last + 1]) + s.last + 1
             lo = side(start, s.first > 0, x - edge)
             hi = side(end, s.last < last, x + geo.inner + edge)
             return max(0, lo), min(geo.width, hi)
@@ -3743,9 +3787,11 @@ class Layout:
         cw, ink = self.p.cell[0], geo.ink
         out, col = list(self.lead(indent)), indent
         band = ln.row.has("invert")
+        widths = ln.widths or geo.widths
         for s, seg in zip(ln.slots, ln.segs, strict=True):
-            left = geo.x0 + geo.pad + (sum(geo.widths[: s.first]) + s.first) * ink.scale / 64
-            right = left + _span(geo.widths, s) * ink.scale / 64
+            left = geo.x0 + geo.pad + (sum(widths[: s.first]) + s.first) * ink.scale / 64
+            last = geo.fill and s.last == len(widths) - 1  # the last column runs on to the table's edge
+            right = geo.x0 + geo.inner if last else left + _span(widths, s) * ink.scale / 64
             lo = max(col, round(left / cw))
             hi = round(right / cw)
             if columns(seg) > hi - lo or hi > self.cols:
@@ -4081,6 +4127,20 @@ class _Slot:
         return self.first == self.last
 
 
+def _pairs(t: Table, head, style: str, lay: _Lay) -> bool:
+    """A table of pairs: two columns, no titles, the second right-aligned (`--:`), no width= and no grid (its
+    lines between the columns need one set of them): a total's label and value, a card slip's "left … right"
+    lines. Each row splits the line by its own text (Layout.pair_wrap)."""
+    return (
+        len(lay.fixed) == 2
+        and head is None
+        and _at(t.aligns, 1, "left") == "right"
+        and style != "grid"
+        and all(f is None for f in lay.fixed)
+        and not t.attrs.has("compact")
+    )
+
+
 @dataclass
 class _Lay:
     """A table's column settings in the ink's columns: each column's width= (None: auto), what an auto column
@@ -4095,6 +4155,7 @@ class _Lay:
     head_slots: list[_Slot] | None = None  # the title row's cells on the columns (table_slots)
     slots: list[list[_Slot]] = field(default_factory=list)  # each body row's
     quiet: bool = False  # a squeezed or cut table: L107 says it, its cut words are not said one by one (L101)
+    pair_room: int = 0  # a table of pairs (_pairs): its width in the ink's measure; each row splits it by its text
 
 
 def _shrink(widths: list[int], cap: int, floors: list[int] | None = None) -> list[int]:
@@ -4161,6 +4222,7 @@ class _TLine:
     row: Attrs = field(default_factory=Attrs)  # the classes after the row's closing pipe
     view: list[Cell] = field(default_factory=list)  # cells, with the inverted cells' columns inverted
     need: int = 0  # the character columns the table's view grid needs (wider than the paper: its own grid)
+    widths: list[int] | None = None  # this line's own column widths (a row of a table of pairs), else the table's
 
 
 @dataclass
@@ -4177,6 +4239,7 @@ class _Geo:
     x0: int
     inner: int
     pad: int
+    fill: bool = False  # the last column runs on to `inner`: a standing table to the paper's edge, to the dot
 
     @classmethod
     def of(cls, t: Table, style: str, ink: _NativeInk | _FontInk, widths: list[int], width: int | None, x0: int):
@@ -4186,7 +4249,7 @@ class _Geo:
         return cls(t, style, ink, widths, inner + 2 * pad if width is None else width, x0, inner, pad)
 
     def strip(self, ln: _TLine) -> Image.Image:
-        return self.ink.strip(self.t, ln, self.widths, self.inner)
+        return self.ink.strip(self.t, ln, ln.widths or self.widths, self.inner, self.fill)
 
 
 class _NativeInk:
@@ -4222,7 +4285,7 @@ class _NativeInk:
     def lead_dots(self, indent: int) -> int:
         return self.lead(indent) * self.unit
 
-    def strip(self, t: Table, ln: _TLine, widths: list[int], width: int) -> Image.Image:
+    def strip(self, t: Table, ln: _TLine, widths: list[int], width: int, fill: bool = False) -> Image.Image:
         return self.em.render_row(TextRow(ln.cells, self.wh, "left", t.line), width, drawn=True).convert("L")
 
 
@@ -4294,12 +4357,14 @@ class _FontInk:
         """Dots an indent of `indent` printer-font columns (a quote, a list) takes."""
         return indent * self.lay.p.cell[0]
 
-    def strip(self, t: Table, ln: _TLine, widths: list[int], width: int) -> Image.Image:
-        """One line of the table in the font: each cell's text aligned in its columns (mode L)."""
+    def strip(self, t: Table, ln: _TLine, widths: list[int], width: int, fill: bool = False) -> Image.Image:
+        """One line of the table in the font: each cell's text aligned in its columns (mode L); fill: the last
+        column runs on to `width` (the dots whole columns of the font leave at the paper's edge)."""
         im = Image.new("L", (width, self.line_h), 255)
         for s, seg in zip(ln.slots, ln.segs, strict=True):
             x64 = (sum(widths[: s.first]) + s.first) * self.scale
-            self.draw(im, x64 + max(0, _offset(s.align, _span(widths, s) * self.scale - self.measure(seg))), seg)
+            room = width * 64 - x64 if fill and s.last == len(widths) - 1 else _span(widths, s) * self.scale
+            self.draw(im, x64 + max(0, _offset(s.align, room - self.measure(seg))), seg)
         return im
 
     def draw(self, im: Image.Image, x64: int, cells: list[Cell]) -> None:

@@ -552,5 +552,5 @@ def test_the_view_of_a_font_table_without_titles_keeps_every_value_whole():
     """A headerless raster-font table in a smaller font: on its own grid of 48 columns, the label on the left, the
     value whole at the table's right edge, not next to its label."""
     res = build('| | {prefix="R$ "} |\n|---|--:|\n| SUBTOTAL | 105,70 |\n| TROCO | 7,57 |\n{font=Terminus size=16px}\n')
-    assert notes(res)[0].endswith("(+1 gap = 48 of 48)")
+    assert "a table of pairs in Terminus 16px columns: each row splits its 48 columns" in notes(res)[0]
     assert lines(res) == ["SUBTOTAL".ljust(39) + "R$ 105,70", "TROCO".ljust(41) + "R$ 7,57"]

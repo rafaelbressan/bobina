@@ -345,7 +345,7 @@ def test_a_stretched_size_keeps_the_printer_font_and_its_columns(size, cols):
 
 def test_a_stretched_size_says_its_columns_and_draws_its_styles_with_the_printer_font_look():
     said = [n.message for n in styled(BILL_TOTALS, "size=1x2", profile_name="mtp-ii-58").notes if n.code == "L108"]
-    assert said and "printer-font 1x2 columns" in said[0] and "32 of 32" in said[0]
+    assert said and "printer-font 1x2 columns" in said[0] and "splits its 32 columns" in said[0]
     grid, plain = styled(BILL, "style=grid size=1x2"), styled(BILL, "style=grid")
     assert len(drawn(grid)) == len(drawn(plain))  # the same rows, each as many columns wide, 24 dots taller
     assert [g.image.height - p.image.height for g, p in zip(drawn(grid), drawn(plain), strict=True)][1:] == [24] * 5

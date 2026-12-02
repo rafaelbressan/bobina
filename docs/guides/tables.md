@@ -30,9 +30,9 @@ Everything with the same reach goes in one `{…}`. Names and values are lowerca
 
 ## Tables without a title row
 
-Markdown needs a title row. Leave its cells empty (`| | |`) and bobina prints no title and no rule: label on the
-left, value on the right, the way receipts print totals ([receipts.md](receipts.md#totals)). Without titles: no
-title band or rule, in any style.
+Leave the title cells empty (`| | |`): no title, no rule. Two such columns, the second `--:`, are pairs
+([totals](receipts.md#totals)): each row on one line, the right cell at the edge, or below when both do not fit.
+`width=` or `style=grid`: one set of columns.
 
 ## Column widths, prefixes and suffixes
 
