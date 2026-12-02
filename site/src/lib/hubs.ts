@@ -19,7 +19,10 @@ export interface Hub {
 function summaryOf(body: string): string {
   const text = body.replace(/<!--[\s\S]*?-->/g, ''); // a generated page's "do not edit" comment is not its summary
   const p = text.split(/\n\s*\n/).find((x) => x.trim() && !/^(#|\||```|>|-|\d+\.)/.test(x.trim()));
-  return p ? p.replace(/\s+/g, ' ').replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').trim() : '';
+  if (!p) return '';
+  const flat = p.replace(/\s+/g, ' ').replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').trim();
+  // one sentence: an index line, not the guide's whole first paragraph
+  return flat.match(/^.+?[.!?](?=\s+[A-Z(`*]|$)/)?.[0] ?? flat;
 }
 
 function hub(slug: string, title: string, intro: string, items: HubItem[]): Hub {

@@ -82,5 +82,20 @@ const desc =
         </p>
       </div>
     </footer>
+    <script>
+      // the phone menu closes with Escape or a tap outside it, like any menu
+      const menu = document.querySelector<HTMLDetailsElement>('details.menu');
+      if (menu) {
+        document.addEventListener('keydown', (e) => {
+          if (e.key !== 'Escape' || !menu.open) return;
+          const inside = menu.contains(document.activeElement);
+          menu.open = false;
+          if (inside) menu.querySelector('summary')!.focus();
+        });
+        document.addEventListener('click', (e) => {
+          if (menu.open && !menu.contains(e.target as Node)) menu.open = false;
+        });
+      }
+    </script>
   </body>
 </html>

@@ -10,7 +10,20 @@ import HubPage from '../components/HubPage.astro';
   <script is:inline>
     (function () {
       if (!window.PagefindUI) return;
-      var ui = new PagefindUI({ element: '#search', showSubResults: true, showImages: false, resetStyles: false });
+      var ui = new PagefindUI({
+        element: '#search',
+        showSubResults: true,
+        showImages: false,
+        resetStyles: false,
+        // the page's own title is not a section of it
+        processResult: function (r) {
+          r.sub_results = r.sub_results.filter(function (s) {
+            return s.title !== r.meta.title;
+          });
+          return r;
+        },
+        translations: { zero_results: 'No results for [SEARCH_TERM]. A problem code (E107) finds its page; the whole docs are one file: llms-full.txt.' },
+      });
       var q = new URLSearchParams(location.search).get('q');
       if (q) ui.triggerSearch(q);
     })();

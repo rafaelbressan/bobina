@@ -44,6 +44,7 @@
   --ticket: #f8f4ea;
   --ticket-ink: #1d1b18;
   --shadow: 0 1px 0 #0000000d, 0 10px 24px -14px #3a2f1a66;
+  --edge: #3a2f1a73;
   --body: 'Atkinson Hyperlegible', system-ui, sans-serif;
   --mono: 'Terminus', ui-monospace, 'DejaVu Sans Mono', Menlo, Consolas, monospace;
   --display: 'Spleen', 'Terminus', ui-monospace, monospace;
@@ -61,6 +62,7 @@
     --code-bg: #2c2b28;
     --term: #0f0f0e;
     --shadow: 0 1px 0 #ffffff08, 0 10px 24px -14px #000c;
+    --edge: #000000b3;
   }
 }
 
@@ -81,6 +83,15 @@ body {
   color: var(--ink);
   font: 1.0625rem/1.6 var(--body);
   overflow-x: hidden;
+  /* header, page, footer: on a short page the footer stays at the bottom of the window */
+  min-height: 100vh;
+  min-height: 100dvh;
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+}
+body > .page {
+  width: 100%; /* a grid item with auto margins would shrink to its content */
+  align-content: start; /* the sheet keeps the height of its text, the desk takes the rest */
 }
 
 a {
@@ -90,8 +101,11 @@ a {
   text-decoration-thickness: 1px;
   text-underline-offset: 3px;
 }
-a:hover {
-  text-decoration-style: solid;
+/* hover only where there is a pointer that hovers: on a phone a tap would leave it stuck on */
+@media (hover: hover) and (pointer: fine) {
+  a:hover {
+    text-decoration-style: solid;
+  }
 }
 :focus-visible {
   outline: 2px solid var(--ink);
@@ -151,10 +165,15 @@ a:hover {
   text-decoration: none;
   padding: 0.1rem 0.2rem;
 }
-.nav a:hover,
 .nav a[aria-current] {
   background: var(--ink);
   color: var(--paper);
+}
+@media (hover: hover) and (pointer: fine) {
+  .nav a:hover {
+    background: var(--ink);
+    color: var(--paper);
+  }
 }
 .search {
   margin-left: auto;
@@ -186,8 +205,22 @@ a:hover {
     cursor: pointer;
     list-style: none;
     border: 1px solid var(--ink);
-    padding: 0.2rem 0.6rem;
+    padding: 0 0.9rem;
+    min-height: 34px;
+    display: flex;
+    align-items: center;
+    position: relative;
     font: 0.95rem var(--mono);
+  }
+  .menu summary::after {
+    /* the target a thumb gets is 46px tall; the box drawn stays small */
+    content: '';
+    position: absolute;
+    inset: -6px -6px;
+  }
+  .menu[open] summary {
+    background: var(--ink);
+    color: var(--paper);
   }
   .menu summary::-webkit-details-marker {
     display: none;
@@ -209,6 +242,7 @@ a:hover {
     padding: 1rem;
     background: var(--paper);
     border-bottom: 2px solid var(--ink);
+    box-shadow: 0 16px 24px -16px #0000008c;
     display: grid;
     gap: 1rem;
   }
@@ -218,6 +252,7 @@ a:hover {
   }
   .menu-panel .search input {
     width: 100%;
+    font-size: 1rem; /* under 16px, Safari on a phone zooms the page when the field takes focus */
   }
   .menu-panel .search {
     margin: 0;
@@ -286,9 +321,18 @@ a:hover {
 .toc a {
   text-decoration: none;
 }
-.side a:hover,
 .side a[aria-current] {
   text-decoration: underline;
+}
+@media (hover: hover) and (pointer: fine) {
+  .side a:hover,
+  .toc a:hover {
+    text-decoration: underline;
+  }
+}
+/* the section being read (set by Doc.astro's script) */
+.toc a[aria-current] {
+  font-weight: 700;
 }
 .side a[aria-current] {
   font-weight: 700;
@@ -321,6 +365,8 @@ a:hover {
 .prose {
   max-width: 46rem;
   min-width: 0;
+  /* a heading or a URL with no space breaks rather than run under the torn edge, where nobody can scroll to it */
+  overflow-wrap: break-word;
 }
 .prose h1,
 .prose h2,
@@ -380,6 +426,11 @@ kbd {
   padding: 0.05em 0.3em;
   overflow-wrap: anywhere;
 }
+/* in a table that scrolls, `anywhere` would squeeze a code column to a few letters per line: let it scroll */
+.prose td > code,
+.prose th > code {
+  overflow-wrap: normal;
+}
 pre {
   background: var(--code-bg);
   padding: 0.85rem 1rem;
@@ -397,6 +448,23 @@ pre code {
   display: block;
   overflow-x: auto;
   max-width: 100%;
+}
+/* wider than the page: a shadow on each side that has more to scroll to (the covers scroll with the content and
+   hide the shadow at that end) */
+.prose table,
+.prose pre,
+.source pre {
+  --cover: var(--paper);
+  background:
+    linear-gradient(to right, var(--cover) 40%, #0000) left / 2rem 100% no-repeat local,
+    linear-gradient(to left, var(--cover) 40%, #0000) right / 2rem 100% no-repeat local,
+    radial-gradient(farthest-side at 0 50%, var(--edge), #0000) left / 0.75rem 100% no-repeat scroll,
+    radial-gradient(farthest-side at 100% 50%, var(--edge), #0000) right / 0.75rem 100% no-repeat scroll;
+}
+.prose pre,
+.source pre {
+  --cover: var(--code-bg);
+  background-color: var(--code-bg);
 }
 table {
   border-collapse: collapse;
@@ -443,9 +511,18 @@ hr {
   gap: 0.4rem;
   align-items: center;
 }
-.btn:hover {
-  background: var(--ink);
-  color: var(--paper);
+@media (hover: hover) and (pointer: fine) {
+  .btn:hover {
+    background: var(--ink);
+    color: var(--paper);
+  }
+}
+/* pressed: the button gives a little, at once */
+.btn {
+  transition: transform 120ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+.btn:active {
+  transform: scale(0.97);
 }
 .btn small {
   font-family: var(--mono);
@@ -471,6 +548,7 @@ hr {
   flex-wrap: wrap;
   gap: 0.5rem 1.5rem;
   justify-content: space-between;
+  align-items: baseline;
 }
 .foot ul {
   list-style: none;
@@ -761,9 +839,11 @@ hr {
   background: var(--ink);
   color: var(--paper);
 }
-.cta .btn.solid:hover {
-  background: transparent;
-  color: var(--ink);
+@media (hover: hover) and (pointer: fine) {
+  .cta .btn.solid:hover {
+    background: transparent;
+    color: var(--ink);
+  }
 }
 
 .band {
@@ -782,7 +862,7 @@ hr {
 .band h2 .inv {
   background: var(--ink);
   color: var(--paper);
-  padding: 0 0.3em;
+  padding: 0 0.15em; /* 0.3em left the comma after it standing apart */
 }
 .band p {
   margin: 0 0 0.75rem;
