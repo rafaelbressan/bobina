@@ -31,7 +31,7 @@ Everything with the same reach goes in one `{…}`. Names and values are lowerca
 ## Tables without a title row
 
 Empty title cells (`| | |`): no title, no rule. Two such columns, the second `--:`, are pairs
-([totals](receipts.md#totals)): each row on one line, the right cell at the edge, or below when both do not fit.
+([totals](receipts.md#totals)): each row on one line, the value at the edge, else on the last line or below.
 `width=`, `.compact` or `style=grid`: one set of columns.
 
 ## Column widths, prefixes and suffixes

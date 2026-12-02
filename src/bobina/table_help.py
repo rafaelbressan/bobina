@@ -71,7 +71,7 @@ SPAN = (
 NO_TITLE = (
     'Leave the title cells empty (| | |): no title row, no rule. Settings still go there: | | {prefix="R$ "} |. '
     "Two columns, the second --:, are pairs: each row splits the line by its own text, the right cell at the "
-    "right edge, on the line below when both do not fit (width=, .compact or style=grid: one set of columns)"
+    "right edge, else on the left's last line or below (width=, .compact or style=grid: one set of columns)"
 )
 
 EXAMPLE = """\

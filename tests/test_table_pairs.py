@@ -32,11 +32,11 @@ def test_each_row_fits_on_its_own_line_where_one_set_of_columns_would_wrap():
 
 
 def test_a_row_that_does_not_fit_drops_its_right_cell_to_the_line_below():
-    res = build(PAIRS + "| VISA CREDITO PARCELADO EM 3X SEM JUROS | SN PB0000X000000 |\n| ATC: | 0A1B |\n")
+    res = build(PAIRS + "| VISA CREDITO PARCELADO EM 3X SEM JUROS | RRN 12345678901234567890123 |\n| ATC: | 0A1B |\n")
     assert lines(res) == [
         "VISA CREDITO PARCELADO EM 3X SEM",
         "JUROS",
-        "                SN PB0000X000000",
+        "     RRN 12345678901234567890123",
         "ATC:                        0A1B",
     ]
 
@@ -147,7 +147,7 @@ def test_an_inverted_right_cell_that_drops_is_boxed_on_its_own_line():
 
 
 def test_an_inverted_left_cell_that_drops_does_not_invert_the_right_one():
-    res = build(PAIRS + "| VISA CREDITO PARCELADO EM 3X SEM JUROS {.invert} | SN PB0000X000000 |\n")
+    res = build(PAIRS + "| VISA CREDITO PARCELADO EM 3X SEM JUROS {.invert} | RRN 12345678901234567890123 |\n")
     im = next(r for r in res.rows if isinstance(r, BitmapRow)).image.convert("1")
     bottom = im.height - 3  # under the right value's letters: paper, not a black box
     assert all(im.getpixel((x, bottom)) == 255 for x in range(im.width))
@@ -214,3 +214,26 @@ def test_a_table_of_pairs_in_a_narrow_column_stands():
     doc = ":::: {.columns}\n::: {.column width=30%}\n" + PAIRS + "| SUBTOTAL | 88,00 |\n| TOTAL | 1.234.567,89 |\n"
     res = build(doc + ":::\n::: {.column}\ntexto\n:::\n::::\n")
     assert "L106" not in [n.code for n in res.nudges]  # a value can always go on the line below: never turned
+
+
+# --- a left cell that wraps takes the right one on its last line when it fits there ----------------------------------
+
+
+def test_a_value_goes_on_the_last_line_of_a_wrapped_label_when_it_fits():
+    res = build(PAIRS + "| Pão de queijo recheado com catupiry e bacon | 18,50 |\n")
+    assert lines(res) == ["Pão de queijo recheado com", "catupiry e bacon           18,50"]
+
+
+def test_a_value_that_does_not_fit_the_last_line_still_drops():
+    res = build(PAIRS + "| VISA CREDITO PARCELADO EM TRES VEZES SEM JUROS | RRN 12345678901234567890123 |\n")
+    assert lines(res) == ["VISA CREDITO PARCELADO EM TRES", "VEZES SEM JUROS", "     RRN 12345678901234567890123"]
+
+
+def test_the_old_drop_now_shares_the_last_line():
+    res = build(PAIRS + "| VISA CREDITO PARCELADO EM 3X SEM JUROS | SN PB0000X000000 |\n")
+    assert lines(res) == ["VISA CREDITO PARCELADO EM 3X SEM", "JUROS           SN PB0000X000000"]
+
+
+def test_a_label_on_one_line_with_no_room_still_drops_its_value():
+    res = build(PAIRS + "| Suco de laranja natural 500 ml | 12,00 |\n")
+    assert lines(res) == ["Suco de laranja natural 500 ml", "                           12,00"]

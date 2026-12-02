@@ -3444,8 +3444,8 @@ class Layout:
         total = f"{used} along the paper" if turned else f"{used} of {lay.room}"
         if not turned and _pairs(t, head, style, lay):
             self.n.add("L108", f"a table of pairs{unit or ' in printer-font columns'}: each row splits its {used} "
-                       "columns by its own text, the right cell at the right edge (on the line below when both do "
-                       "not fit)", t.line,
+                       "columns by its own text, the right cell at the right edge (else on the left's last line, "
+                       "or below)", t.line,
                        "a width= keeps one set of columns for every row: | | {width=9ch} |")  # fmt: skip
             return
         what = "turned table, column widths" if turned else "column widths"
@@ -3728,8 +3728,8 @@ class Layout:
                   row: Attrs | None = None) -> list[_TLine]:  # fmt: skip
         """A row of a table of pairs (_pairs): the left and the right cell on one line when both fit with a column
         of space between them, the right one as wide as its text and the left taking the rest; else each on lines
-        of their own across the table, the left first, then the right (aligned as its column). A span is one cell
-        across both columns, as in any table."""
+        of their own across the table, the left first, then the right (aligned as its column), the right on the
+        left's last line when it fits there. A span is one cell across both columns, as in any table."""
         slots = slots or [_Slot(i, i, _at(t.aligns, i, "left")) for i in range(len(widths))]
         if len(slots) != 2:
             return self.table_wrap(t, cells_row, widths, ink, lay, slots, row)
@@ -3738,13 +3738,20 @@ class Layout:
         if left and right and ink.measure(left) + ink.measure([Cell(" ")]) + ink.measure(right) <= lay.pair_room:
             mine = [total - 1 - ink.units(right), ink.units(right)]  # the right cell ends at the table's edge
             return [_TLine([], [left, right], slots, row or Attrs(), widths=mine, hug=True)]  # measured: no wrapping
-        out = []
+        out, wrapped = [], []
         for cells, s in zip((left, right), slots, strict=True):
-            if cells:
-                lines = self.table_wrap(t, [cells], widths, ink, lay, [replace(s, first=0, last=1)], row)
-                for ln in lines if len(lines) == 1 else []:  # on a line of its own: its box around its text
-                    ln.hug = True
-                out += lines
+            lines = self.table_wrap(t, [cells], widths, ink, lay, [replace(s, first=0, last=1)], row) if cells else []
+            for ln in lines if len(lines) == 1 else []:  # on a line of its own: its box around its text
+                ln.hug = True
+            wrapped.append(lines)
+        (lefts, rights), space = wrapped, ink.measure([Cell(" ")])
+        if len(lefts) > 1 and len(rights) == 1:  # the left wraps: the right on its last line when it fits there
+            last = lefts[-1].segs[0]
+            if ink.measure(last) + space + ink.measure(right) <= lay.pair_room:
+                mine = [total - 1 - ink.units(right), ink.units(right)]
+                lefts[-1:] = [_TLine([], [last, right], slots, row or Attrs(), widths=mine, hug=True)]
+                rights = []
+        out = lefts + rights
         if not out:  # no text in either cell: a blank line, its marks around nothing
             out = self.table_wrap(t, cells_row, widths, ink, lay, slots, row)
             for ln in out:
