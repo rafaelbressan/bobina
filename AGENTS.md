@@ -12,6 +12,8 @@ has the rules that tests enforce.
 ```
 
 - Rendering changes: `BOBINA_UPDATE_GOLDEN=1 pytest tests/test_golden.py`, then look at every changed PNG.
+- Before review or push: `/quality-gate` runs the review skills the diff calls for (code review, examples,
+  break-ui on the printed output, run + devex review for CLI changes, the design skills for the site).
 - Docs have a token budget per page (tests/test_token_budget.py): over it, split or cut the page.
 - Docs that are generated, never edited by hand: `docs/diagrams/nudges-flow.md` and `docs/problems/`
   (`tools/gen_problem_docs.py`),
