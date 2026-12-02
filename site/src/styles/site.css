@@ -188,8 +188,22 @@ a:hover {
     cursor: pointer;
     list-style: none;
     border: 1px solid var(--ink);
-    padding: 0.2rem 0.6rem;
+    padding: 0 0.9rem;
+    min-height: 34px;
+    display: flex;
+    align-items: center;
+    position: relative;
     font: 0.95rem var(--mono);
+  }
+  .menu summary::after {
+    /* the target a thumb gets is 46px tall; the box drawn stays small */
+    content: '';
+    position: absolute;
+    inset: -6px -6px;
+  }
+  .menu[open] summary {
+    background: var(--ink);
+    color: var(--paper);
   }
   .menu summary::-webkit-details-marker {
     display: none;
@@ -211,6 +225,7 @@ a:hover {
     padding: 1rem;
     background: var(--paper);
     border-bottom: 2px solid var(--ink);
+    box-shadow: 0 16px 24px -16px #0000008c;
     display: grid;
     gap: 1rem;
   }
