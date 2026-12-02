@@ -83,6 +83,15 @@ body {
   color: var(--ink);
   font: 1.0625rem/1.6 var(--body);
   overflow-x: hidden;
+  /* header, page, footer: on a short page the footer stays at the bottom of the window */
+  min-height: 100vh;
+  min-height: 100dvh;
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+}
+body > .page {
+  width: 100%; /* a grid item with auto margins would shrink to its content */
+  align-content: start; /* the sheet keeps the height of its text, the desk takes the rest */
 }
 
 a {
@@ -539,6 +548,7 @@ hr {
   flex-wrap: wrap;
   gap: 0.5rem 1.5rem;
   justify-content: space-between;
+  align-items: baseline;
 }
 .foot ul {
   list-style: none;
