@@ -52,3 +52,24 @@ const section = sectionOf(slug);
     }
   </div>
 </Base>
+
+<script>
+  // "On this page" marks the section being read: the last heading above the top third of the window
+  const links = [...document.querySelectorAll<HTMLAnchorElement>('.toc a')];
+  const heads = links.map((a) => document.getElementById(decodeURIComponent(a.hash.slice(1))));
+  if (links.length && 'IntersectionObserver' in window) {
+    let current = -1;
+    const mark = () => {
+      let i = -1;
+      heads.forEach((h, j) => {
+        if (h && h.getBoundingClientRect().top < innerHeight / 3) i = j;
+      });
+      if (i === current) return;
+      current = i;
+      links.forEach((a, j) => (j === i ? a.setAttribute('aria-current', 'location') : a.removeAttribute('aria-current')));
+    };
+    const seen = new IntersectionObserver(mark, { rootMargin: '0px 0px -66% 0px' });
+    for (const h of heads) if (h) seen.observe(h);
+    mark();
+  }
+</script>

@@ -316,9 +316,14 @@ a {
   text-decoration: underline;
 }
 @media (hover: hover) and (pointer: fine) {
-  .side a:hover {
+  .side a:hover,
+  .toc a:hover {
     text-decoration: underline;
   }
+}
+/* the section being read (set by Doc.astro's script) */
+.toc a[aria-current] {
+  font-weight: 700;
 }
 .side a[aria-current] {
   font-weight: 700;
