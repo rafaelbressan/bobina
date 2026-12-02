@@ -52,11 +52,15 @@ OBJECT_WIDTH_HINT = "full, half, third, 50%, 30mm or dots (200)"
 BOX_LINES = ("solid", "dashed", "dotted", "double")  # a box's frame: the divider's lines
 TITLE_STYLES = ("border", "inside", "band")  # title-style=: on the top line (the default), first line, black band
 BOX_TAKES = (frozenset({"box", *BOX_LINES, "left", "center", "right", "shade", "flip", "invert"}),
-             frozenset({"title", "title-style", "thickness", "width", "align", "rotate", "id"}))  # fmt: skip
+             frozenset({"title", "title-style", "thickness", "width", "align", "rotate", "id", "corner",
+                        "radius"}))  # fmt: skip
+CORNER_RADII = {"small": 1, "medium": 2, "large": 3}  # radius= of a box's corner=chamfer|round, in mm: 8, 16, 24 dots
+CORNER_HINT = "small, medium (the default), large, 2mm, 16px or 16 (dots)"
+CORNER_ROOM = 4  # dots of paper at least between a box's corner (its diagonal or arc) and what the box holds
 BLOCK_TAKES = (frozenset({"flip"}), frozenset({"rotate", "id"}))  # a ::: block that is not a box
 BOX_HINT = (
     'a box takes title="…" title-style=border|inside|band .solid .dashed .dotted .double thickness= width= .center '
-    ".right .shade .invert (docs/guides/layout.md)"
+    ".right .shade .invert corner=chamfer|round|pill radius= (docs/guides/layout.md)"
 )
 BOX_WIDTH_HINT = "full, half, third, 50%, 30mm or 16ch (letters)"
 COLUMNS_TAKES = (frozenset({"columns", "flip"}),
@@ -1310,9 +1314,9 @@ class Layout:
             names = [*(f".{s}" for s in drawn), *(["thickness="] if "thickness" in a.kv else [])]
             self.n.add("M101", f"{' '.join(names)}: an inverted box has no line to draw, it is black to its edges",
                        line, f"remove {' '.join(names)}")  # fmt: skip
+        corner, asked_r = self.box_corner(a, line)
         stroke = 3 * t if style == "double" else t
         side = _box_side(t, style, cw)
-        inner = width - 2 * side
         kids = d.children
         if title and how == "inside":  # the first line inside, bold: a paragraph like any other, it wraps
             kids = [Paragraph(line=line, runs=[Run(raw, bold=True)]), *kids]
@@ -1320,28 +1324,84 @@ class Layout:
         top = max(0, (ch - stroke) // 2) if on_border else 0  # the title sits across the top line, never clipped
         title_y = max(0, top + stroke // 2 - ch // 2)
         ang = self.angle(a, line) % 360
-        outer, was_dark, was_lost = self.tall_max, self.dark, self.dark_lost
-        try:
-            with self.narrow(inner):
-                self.dark = False  # the band is the box's own: inside an inverted box it prints the other way round
-                self.reversed = was_dark  # (its title black on paper: not made heavy)
-                band = (self.text_block([Run(raw)], line=line, attrs=Attrs({"invert", "center"}), bold=True)
-                        if title and how == "band" else [])  # fmt: skip
-                self.reversed = False
-                band_pics = [preview.row_image(r, self.p, self.em, drawn=True) for r in band]
-                band_im = self.stacked(band_pics, self.W) if band else None
-                if outer and ang % 180 != 90:  # in a turned label: what the frame, its room and a border or band
-                    above = max(top + stroke + (band_im.height if band_im else 0) + BOX_ROOM,  # title take off
-                                title_y + ch + 2 if on_border else 0)  # fmt: skip
-                    self.tall_max = max(1, outer - above - BOX_ROOM - stroke)  # (turned 90: its width; the cuts)
-                self.dark, self.dark_lost = was_dark or dark, was_lost and not dark  # its own tiles: kept here
-                rows = self.blocks(kids, 0)
-                raws = [r for r in rows if isinstance(r, RawRow)]
-                rows = [r for r in rows if not isinstance(r, RawRow)]
-                pics = [preview.row_image(r, self.p, self.em, drawn=True) for r in rows]
-                body = self.stacked(pics, inner) if any(not isinstance(r, FeedRow) for r in rows) else None
-        finally:
-            self.tall_max, self.dark, self.dark_lost, self.reversed = outer, was_dark, was_lost, False
+        ftop = 0 if dark else top  # where the shape the corners cut starts: an inverted box is black from its top
+
+        def lay(inner: int) -> tuple:
+            outer, was_dark, was_lost = self.tall_max, self.dark, self.dark_lost
+            try:
+                with self.narrow(inner):
+                    self.dark = False  # the band is the box's own: in an inverted box it prints the other way round
+                    self.reversed = was_dark  # (its title black on paper: not made heavy)
+                    band = (self.text_block([Run(raw)], line=line, attrs=Attrs({"invert", "center"}), bold=True)
+                            if title and how == "band" else [])  # fmt: skip
+                    self.reversed = False
+                    band_pics = [preview.row_image(r, self.p, self.em, drawn=True) for r in band]
+                    band_im = self.stacked(band_pics, self.W) if band else None
+                    if outer and ang % 180 != 90:  # in a turned label: what the frame, its room and a border or
+                        above = max(top + stroke + (band_im.height if band_im else 0) + BOX_ROOM,  # band title
+                                    title_y + ch + 2 if on_border else 0)  # fmt: skip
+                        self.tall_max = max(1, outer - above - BOX_ROOM - stroke)  # take off (turned 90: its width)
+                    self.dark, self.dark_lost = was_dark or dark, was_lost and not dark  # its own tiles: kept here
+                    rows = self.blocks(kids, 0)
+                    raws = [r for r in rows if isinstance(r, RawRow)]
+                    rows = [r for r in rows if not isinstance(r, RawRow)]
+                    pics = [preview.row_image(r, self.p, self.em, drawn=True) for r in rows]
+                    body = self.stacked(pics, inner) if any(not isinstance(r, FeedRow) for r in rows) else None
+            finally:
+                self.tall_max, self.dark, self.dark_lost, self.reversed = outer, was_dark, was_lost, False
+            return band, band_pics, band_im, rows, raws, pics, body
+
+        def geometry(band_im, body, side: int, pads: tuple[int, int]) -> tuple[int, int, int]:
+            """(where the body starts, the box's height, the reach of its corners) with `pads` more room above and
+            below what it holds, as they are drawn below."""
+            y = top + stroke + (band_im.height if band_im is not None else 0)
+            if body is None:
+                height = y + BOX_ROOM + sum(pads) + stroke
+            else:
+                lead, trail = _blank_edges(body)
+                under = title_y + ch + 2 - y - lead if on_border else 0  # clear of a border title's letters
+                y += max(2, BOX_ROOM - lead, under) + pads[0]
+                height = y + body.height + max(2, BOX_ROOM - trail) + pads[1] + stroke
+            hh = height - ftop
+            reach = min(width, hh) // 2 if corner == "pill" else min(asked_r, width // 2, hh // 2)
+            return y, height, reach
+
+        def clear(band_im, body, side: int) -> tuple[tuple[int, int], int]:
+            """The room above and below what the box holds that keeps its ink clear of the corners (CORNER_ROOM
+            inside the line), and the reach of the corners then. Each corner of the ink's box is tried."""
+            pads = (0, 0)
+            box = ImageOps.invert(body.convert("L")).getbbox() if body is not None and corner else None
+            for _ in range(400 if box else 0):
+                y, height, reach = geometry(band_im, body, side, pads)
+                hh, d = height - ftop, stroke + CORNER_ROOM
+                xs, ys = (side + box[0], side + box[2] - 1), (y + box[1] - ftop, y + box[3] - 1 - ftop)
+                ok = [all(imaging.corner_inside(width, hh, corner, reach, x, yy, d) for x in xs) for yy in ys]
+                if all(ok):
+                    break
+                pads = (pads[0] + (not ok[0]), pads[1] + (not ok[1]))
+            short = 2 * min(asked_r, width // 2) - (geometry(band_im, body, side, pads)[1] - ftop)
+            if corner and corner != "pill" and 0 < short <= ch // 2:  # a box a little taller, not a smaller corner
+                pads = (pads[0] + (short + 1) // 2, pads[1] + short // 2)
+            return pads, geometry(band_im, body, side, pads)[2]
+
+        if corner == "pill":  # ends as round as the box is tall: a letter more of room, and more in a taller box
+            for more in range(int(width - 2 * (side + cw) >= 4 * cw), 5):
+                laid, said = self.trial(lambda m=more: lay(width - 2 * (side + m * cw)))
+                pads, reach = clear(laid[2], laid[6], side + more * cw)
+                if max(pads) <= ch // 2 or width - 2 * (side + (more + 1) * cw) < 4 * cw:
+                    break
+            self.hear(said)
+            side += more * cw
+        else:
+            laid = lay(width - 2 * side)
+            pads, reach = clear(laid[2], laid[6], side)
+        inner = width - 2 * side
+        band, band_pics, band_im, rows, raws, pics, body = laid
+        if corner and corner != "pill" and reach < asked_r:
+            given, wide = a.kv.get("radius", "medium"), asked_r > width // 2
+            self.n.add("M101", f"radius={given} is more than half the box's {'width' if wide else 'height'}: "
+                       f"{reach} dots used", line,
+                       "a smaller radius=, or corner=pill: ends as round as the box is tall")  # fmt: skip
         codes = _code_spans(rows, pics)
         keep, darks = _stacked_rects(rows, pics, "keep"), _stacked_rects(rows, pics, "dark")
         if raws:
@@ -1359,21 +1419,33 @@ class Layout:
         if body is not None:  # BOX_ROOM of white between the ink and the frame, above and below
             lead, trail = _blank_edges(body)
             under = title_y + ch + 2 - y - lead if on_border else 0  # and clear of a border title's letters
-            y += max(2, BOX_ROOM - lead, under)
+            y += max(2, BOX_ROOM - lead, under) + pads[0]  # (and clear of the corners)
             parts.append((body, side, y))
             codes = tuple((y + a, y + b, k) for a, b, k in codes)
             keep, darks = _moved(keep, side, y), _moved(darks, side, y)
             tops += _tops(pics, y)
-            y += body.height + max(2, BOX_ROOM - trail)
+            y += body.height + max(2, BOX_ROOM - trail) + pads[1]
         else:
-            y += BOX_ROOM
+            y += BOX_ROOM + sum(pads)
         height = y + stroke
-        im = Image.new("L", (width, height), 255) if dark else imaging.frame(width, height, style, t, top).convert("L")
-        for part, x, py in parts:
-            im.paste(part, (x, py))
+        if not corner:
+            im = Image.new("L", (width, height), 255) if dark else imaging.frame(width, height, style, t, top)
+            im = im.convert("L")
+            for part, x, py in parts:
+                im.paste(part, (x, py))
+        else:  # what it holds first, then the line over it: a corner's diagonal or arc crosses the room
+            im = Image.new("L", (width, height), 255)
+            for part, x, py in parts:
+                im.paste(part, (x, py))
+            if not dark:
+                line_im = imaging.cornered_frame(width, height, style, t, top, corner, reach)
+                im = ImageChops.darker(im, line_im.convert("L"))
         if a.has("shade") and not dark:  # the whole inside, 2 dots clear of the frame; the halo: off the letters
-            im = imaging.shade(im, (stroke + 2, shade_top + 2, width - stroke - 2, height - stroke - 2))
-        shown = self.border_title(im, title, line, top, stroke, title_y, dark or self.dark) if on_border else ""
+            grey = imaging.shade(im, (stroke + 2, shade_top + 2, width - stroke - 2, height - stroke - 2))
+            inside = _corner_area(width, height, ftop, corner, reach, stroke + 2) if corner else None
+            im = grey if inside is None else Image.composite(grey, im, inside)  # (and inside the corners)
+        shown = (self.border_title(im, title, line, top, stroke, title_y, dark or self.dark, reach)
+                 if on_border else "")  # fmt: skip
         if dark:  # one black band from edge to edge, no white between its blocks; a band title stays as it is
             plain, im = im, ImageOps.invert(im)
             for part, x, py in parts[:1] if band_im is not None else ():
@@ -1384,6 +1456,8 @@ class Layout:
                 self.n.add("Q114", "a code in an inverted box prints black on white, in its white margin, so it scans",
                            line, "put it outside the box for an unbroken band")  # fmt: skip
             keep, darks = [], [(0, 0, width, height)]
+        if corner:  # nothing outside the shape: its corners stay paper (an inverted box's too)
+            im = Image.composite(im, Image.new("L", im.size, 255), _corner_area(width, height, ftop, corner, reach))
         if ang:
             exact = Image.NEAREST if ang % 90 == 0 else Image.BICUBIC
             size = im.size
@@ -1410,13 +1484,45 @@ class Layout:
         full = self.draw_bars(full, indent, 0)  # after the turn: the bars stay upright, beside the box
         marks = {u for r in [*band, *rows] if isinstance(r, BitmapRow) for u in r.untested} | {"box"}
         marks |= {"inverted-box"} if dark else set()
+        marks |= {"box-corners"} if corner else set()
         lead = "".join(c.ch for c in self.lead(indent))
         left = min(place(im.width), indent * cw + room - width) // cw  # where it is, as far as it fits standing
         view = Boxed([*band, *rows], inner, left, width // cw, shown, style, lead, ang,
-                     tuple(tops) if not ang and len(tops) == len(band) + len(rows) else (), invert=dark)  # fmt: skip
+                     tuple(tops) if not ang and len(tops) == len(band) + len(rows) else (), invert=dark,
+                     corner=corner)  # fmt: skip
         at = place(im.width)
         return [BitmapRow(_bw(full), line, "box", untested=tuple(sorted(marks)), box=view, code_spans=codes,
                           keep=_moved(keep, at, 0), dark=_moved(darks, at, 0)), *raws]  # fmt: skip
+
+    def box_corner(self, a: Attrs, line: int) -> tuple[str, int]:
+        """corner=chamfer|round|pill of a box ("": square, the default) and the reach radius= asks for, in dots:
+        small, medium (the default), large (CORNER_RADII), 2mm, 16px or 16 (dots). A pill's ends are as tall as the
+        box, so it takes no radius=; radius= without corner= does nothing (M101 for each)."""
+        given = a.kv.get("corner")
+        corner = "" if given is None else str(given).strip().lower()
+        if corner and corner not in imaging.CORNERS:
+            self.n.add("M101", not_a_value("corner", given, "square corners, the default"), line,
+                       "chamfer, round or pill")  # fmt: skip
+            corner = ""
+        medium = self.p.mm_to_dots(CORNER_RADII["medium"])
+        if "radius" not in a.kv:
+            return corner, medium if corner else 0
+        if given is None:
+            self.n.add("M101", "radius= does nothing without corner=", line, "corner=round radius=2mm")
+        if corner == "pill":
+            self.n.add("M101", "radius= does nothing on corner=pill: its ends are half circles as tall as the box",
+                       line, "corner=round radius=large")  # fmt: skip
+        if corner in ("", "pill"):
+            return corner, 0
+        text = str(a.kv["radius"]).strip().lower().replace(",", ".")
+        if text in CORNER_RADII:
+            return corner, self.p.mm_to_dots(CORNER_RADII[text])
+        n, unit = _length(text) or (None, "%")
+        if n is None or unit == "%":
+            self.n.add("M101", not_a_value("radius", a.kv["radius"], "medium, the default"), line, CORNER_HINT)
+            return corner, medium
+        dots = self.p.mm_to_dots(n) if unit == "mm" else round(n)
+        return (corner, dots) if dots > 0 else ("", 0)  # radius=0: square corners, as asked
 
     def box_width(self, a: Attrs, line: int, room: int) -> int:
         """width= of a box, of the room it has (a quote's or a list's is narrower than the paper): full, half,
@@ -1447,13 +1553,14 @@ class Layout:
         return max(least, w // cw * cw)
 
     def border_title(self, im: Image.Image, title: str, line: int, top: int, stroke: int, y: int,
-                     white: bool = False) -> str:  # fmt: skip
+                     white: bool = False, reach: int = 0) -> str:  # fmt: skip
         """The title across a box's top line (its letters from `y` down), centred, bold in the printer font's look,
         the line cut around it (half a letter each side); longer than the line holds: cut with … (L109). white: the
-        box prints white on black (an inverted box, or one in it), so its letters are heavy (whiten). Returns it as
-        printed."""
+        box prints white on black (an inverted box, or one in it), so its letters are heavy (whiten). reach: how far
+        its corners go along the line (corner=), kept clear with a letter more. Returns it as printed."""
         cw = self.p.cell[0]
-        most = max(1, im.width // cw - 6)  # three letters of line each side, as the views draw ┌─ TITLE ─┐
+        most = max(1, (im.width - 2 * max(3 * cw, reach + cw)) // cw)  # three letters of line each side, as the
+        # views draw ┌─ TITLE ─┐ (a box is whole letters wide)
         if columns([Cell(c, wide=is_wide(c)) for c in title]) > most:
             self.n.add("L109", f'title "{title[:40]}" is longer than the border holds ({most} letters): cut with …',
                        line, "title-style=band or title-style=inside wrap a long title into lines")  # fmt: skip
@@ -2910,12 +3017,8 @@ class Layout:
         short = min(size)
         given = attrs.kv.get("radius")
         text = str(MASK_RADIUS if given is None else given).strip().lower().replace(",", ".")
-        unit = next((u for u in ("%", "mm", "px", "dots") if text.endswith(u)), "")
-        try:
-            n = float(text.removesuffix(unit))
-            if not (math.isfinite(n) and n >= 0):
-                raise ValueError
-        except ValueError:
+        n, unit = _length(text) or (None, "")
+        if n is None:
             self.n.add(
                 "M101",
                 not_a_value("radius", given, "10% of the shorter side, the default"),
@@ -3849,6 +3952,27 @@ def _box_side(t: int, style: str, cw: int) -> int:
     letters, at least BOX_MIN_SIDE dots of room."""
     stroke = 3 * t if style == "double" else t
     return cw * -(-(stroke + BOX_MIN_SIDE) // cw)
+
+
+def _length(text: str) -> tuple[float, str] | None:
+    """A radius as written (lower case, a dot for the decimals): (the number, its unit: "%", "mm", "px", "dots" or ""
+    for dots), or None when it is not a number at least 0."""
+    unit = next((u for u in ("%", "mm", "px", "dots") if text.endswith(u)), "")
+    try:
+        n = float(text.removesuffix(unit))
+    except ValueError:
+        return None
+    return (n, unit) if math.isfinite(n) and n >= 0 else None
+
+
+def _corner_area(width: int, height: int, top: int, corner: str, reach: int, inset: int = 0) -> Image.Image:
+    """Where a box `width` x `height` with corner= keeps its ink (mode 'L', 255): its shape from `top` down, `inset`
+    dots in from its edge; all of it above `top` (a border title's letters) and all of it without corners."""
+    area = Image.new("L", (width, height), 255)
+    if corner:
+        area.paste(0, (0, top, width, height))
+        area.paste(imaging.corner_mask(width, height - top, corner, reach, inset), (0, top))
+    return area
 
 
 def _box_least(cw: int) -> int:

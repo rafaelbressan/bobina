@@ -87,6 +87,7 @@ class Boxed:
     open_top: bool = False  # a piece of a box cut across turned labels: no frame line on that side (┄ instead)
     open_bottom: bool = False
     invert: bool = False  # ::: {.box .invert}: white on black on paper (the views reverse it, as a band)
+    corner: str = ""  # corner=chamfer|round|pill ("": square): the views draw ╱╲ or ╭╮ at its corners
 
 
 @dataclass

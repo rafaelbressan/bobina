@@ -381,6 +381,114 @@ def _pieces(length: int, style: str, t: int) -> list[tuple[int, int]]:
     return [(round(i * step), round(i * step) + piece - 1) for i in range(n)]
 
 
+# corner= on a box: its corners cut diagonally, rounded, or its ends half circles as tall as it is. k, the "reach"
+# of a corner: how far it goes along each side (a chamfer's leg, a round corner's radius, half a pill's height).
+CORNERS = ("chamfer", "round", "pill")
+
+
+def corner_mask(w: int, h: int, corner: str, k: int, inset: int = 0) -> Image.Image:
+    """The shape of a box w x h with these corners, `inset` dots in from its edge (mode 'L', 255 inside): the line
+    parallel to the edge, so a frame's inner edge, or how far from it text must stay."""
+    m = Image.new("L", (w, h), 0)
+    x0 = y0 = inset
+    x1, y1 = w - 1 - inset, h - 1 - inset
+    if x1 < x0 or y1 < y0:
+        return m
+    d = ImageDraw.Draw(m)
+    most = min(x1 - x0 + 1, y1 - y0 + 1) // 2
+    if corner == "chamfer":  # the diagonal moved in by `inset` cuts the inner corner's legs by inset x (2 - √2)
+        c = max(0, min(most, round(k - inset * (2 - math.sqrt(2)))))
+        d.polygon([(x0 + c, y0), (x1 - c, y0), (x1, y0 + c), (x1, y1 - c), (x1 - c, y1), (x0 + c, y1), (x0, y1 - c),
+                   (x0, y0 + c)], fill=255)  # fmt: skip
+    else:  # round and pill: the same centre, a radius `inset` shorter
+        d.rounded_rectangle((x0, y0, x1, y1), radius=max(0, min(most, k - inset)), fill=255)
+    return m
+
+
+def corner_inside(w: int, h: int, corner: str, k: int, x: float, y: float, inset: float) -> bool:
+    """Whether the point (x, y) of a box w x h with these corners is `inset` dots or more inside its edge."""
+    u, v = min(x, w - 1 - x), min(y, h - 1 - y)  # from the nearest side, and from the nearest top or bottom
+    if u < inset or v < inset:
+        return False
+    if corner == "chamfer":
+        return u + v >= k + inset * math.sqrt(2)
+    if u >= k or v >= k:
+        return True
+    return math.hypot(k - u, k - v) <= k - inset
+
+
+def cornered_frame(width: int, height: int, style: str, thickness: int, top: int, corner: str, k: int):
+    """frame() with corners (CORNERS): the line follows the diagonal or the curve, `thickness` dots across it, and
+    nothing is drawn outside the shape. Dashes and dots are spread on each straight side and on each corner, so
+    both ends of a corner are inked, as frame() inks its corners."""
+    t, h = max(1, thickness), height - top
+    rings = [(0, t), (2 * t, t)] if style == "double" else [(0, t)]  # (where each line starts, how thick)
+    ring = Image.new("L", (width, h), 0)
+    for at, across in rings:
+        outer, inner = corner_mask(width, h, corner, k, at), corner_mask(width, h, corner, k, at + across)
+        ring = ImageChops.lighter(ring, ImageChops.subtract(outer, inner))
+    dots = None
+    if style in ("dashed", "dotted"):
+        pattern, dots = _corner_pattern(width, h, style, t, corner, k)
+        ring = ImageChops.multiply(ring, pattern)
+    if dots is not None:
+        ring = ImageChops.lighter(ring, dots)
+    im = Image.new("1", (width, height), 1)
+    im.paste(0, (0, top), ring.point(lambda p: 255 if p > 127 else 0).convert("1"))
+    return im
+
+
+def _corner_pattern(w: int, h: int, style: str, t: int, corner: str, k: int) -> tuple:
+    """Where a dashed or dotted frame with corners is inked: (the part of the line kept, the dots drawn whole; mode
+    'L', 255). The pieces of each straight side as frame() spreads them; on each corner, those spread along its
+    diagonal or arc, measured on the line's middle: a dash, the line there; a dot, a square as thick as the line
+    centred on it (a sliver of the line would be a speck)."""
+    m = Image.new("L", (w, h), 0)
+    d = ImageDraw.Draw(m)
+    deep = max(k, t)
+    for length, across in ((w - 2 * k, True), (h - 2 * k, False)):
+        if length <= 0:
+            continue
+        for p, q in _pieces(length, style, t):
+            if across:  # the top and the bottom
+                d.rectangle((k + p, 0, k + q, deep - 1), fill=255)
+                d.rectangle((k + p, h - deep, k + q, h - 1), fill=255)
+            else:  # the two sides
+                d.rectangle((0, k + p, deep - 1, k + q), fill=255)
+                d.rectangle((w - deep, k + p, w - 1, k + q), fill=255)
+    if corner == "chamfer":
+        mid = max(1, round((k - t / 2 * (2 - math.sqrt(2))) * math.sqrt(2)))
+    else:
+        mid = max(1, round(math.pi / 2 * max(1, k - t / 2)))
+    pieces = _pieces(mid, style, t)
+    if style == "dotted":
+        dots = Image.new("L", (w, h), 0)
+        dd, r, far = ImageDraw.Draw(dots), k - t / 2, k + t / math.sqrt(2) - t / 2  # (far: the diagonal's ends)
+        for p, _ in pieces:
+            f = (p + (t - 1) / 2) / max(1, mid - 1)  # from the side (u = 0, v = k) to the top (u = k, v = 0)
+            if corner == "chamfer":
+                u, v = t / 2 + f * (far - t / 2), far - f * (far - t / 2)
+            else:
+                u, v = k - r * math.cos(f * math.pi / 2), k - r * math.sin(f * math.pi / 2)
+            x0, y0 = round(u - t / 2), round(v - t / 2)
+            for x in (x0, w - x0 - t):
+                for y in (y0, h - y0 - t):
+                    dd.rectangle((x, y, x + t - 1, y + t - 1), fill=255)
+        return m, dots
+    px = m.load()
+    for u in range(min(k, w)):
+        for v in range(min(k, h)):
+            if corner == "chamfer":  # from the side (u = 0, v = k) to the top (u = k, v = 0)
+                f = min(1.0, max(0.0, (u - v + k) / (2 * k)))
+            else:
+                f = math.atan2(k - v, k - u) / (math.pi / 2)
+            s = f * (mid - 1)
+            if any(p - 0.5 <= s <= q + 0.5 for p, q in pieces):
+                for x, y in ((u, v), (w - 1 - u, v), (u, h - 1 - v), (w - 1 - u, h - 1 - v)):
+                    px[x, y] = 255
+    return m, None
+
+
 def _scissors(d, x, y):
     # two rings and crossing blades, 2-dot strokes
     d.ellipse((x, y - 9, x + 7, y - 2), outline=0, width=2)

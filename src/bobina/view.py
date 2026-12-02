@@ -231,6 +231,7 @@ def _kept(lines: list[str], rects, cell) -> list[str]:
 
 FRAMES = {"solid": "─│┌┐└┘", "dashed": "╌╎┌┐└┘", "dotted": "┈┊┌┐└┘", "double": "═║╔╗╚╝"}  # a ::: box's line
 DARK_FRAME = "━┃┏┓┗┛"  # a ::: {.box .invert}: black to its edges (in colour, reversed too)
+CORNER_MARKS = {"chamfer": "╱╲╲╱", "round": "╭╮╰╯", "pill": "╭╮╰╯"}  # corner=: ┌┐└┘ cut or rounded (not .double)
 FLIP = {False: "\x1b[7m", True: "\x1b[27m"}  # reversed, or plain again inside a reversed area
 BASE = {False: "\x1b[0m", True: "\x1b[0;7m"}  # a reset, outside or inside a reversed area
 
@@ -253,6 +254,8 @@ def box_lines(b, profile, color: bool = False, dark: bool = False) -> list[str]:
     from .layout import is_wide
 
     h, v, tl, tr, bl, br = DARK_FRAME if b.invert else FRAMES.get(b.style, FRAMES["solid"])
+    if b.corner and (b.invert or b.style != "double"):
+        tl, tr, bl, br = CORNER_MARKS[b.corner]
     sub, inner, room = _box_view(b, profile)
     left = (b.cols - 2 - sub.columns) // 2  # a thick frame takes two letters each side: the content in the middle
     lead = b.lead + " " * (b.left - len(b.lead))

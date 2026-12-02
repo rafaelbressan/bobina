@@ -84,6 +84,8 @@ BOX: a frame around blocks (.invert: the whole box black, what it holds white)
   ::: {.box title="TABLE" title-style=border|inside|band .dashed|.dotted|.double width=half .center .shade}
   # 109 {.center size=huge}
   :::
+  corners  corner=chamfer|round|pill (pill: ends as round as the box is tall) · radius=small|medium|large|2mm
+           (chamfer and round: 1, 2 (the default), 3 mm)
 
 COLUMNS: blocks side by side, left to right; every column opens with ::: {.column}
   :::: {.columns valign=middle}
