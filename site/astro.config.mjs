@@ -6,11 +6,24 @@ import { fileURLToPath } from 'node:url';
 import { linksPlugin } from './src/lib/links-plugin.ts';
 import { TREE } from './src/lib/site.ts';
 
-/** Images the docs show (examples/*.png, spec/conformance/*.png) are copied from the release to /repo/. */
+/**
+ * Images the docs show (examples/*.png, spec/conformance/*.png) are copied from the release to /repo/ by the build;
+ * `astro dev` serves them from the release as they are.
+ */
+const IMAGE_TYPES = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', svg: 'image/svg+xml', gif: 'image/gif' };
 function repoImages() {
   return {
     name: 'bobina-repo-images',
     hooks: {
+      'astro:server:setup': ({ server }) => {
+        server.middlewares.use((req, res, next) => {
+          const m = (req.url ?? '').split('?')[0].match(/^\/repo\/([\w./-]+\.(png|jpe?g|svg|gif))$/);
+          const rel = m && decodeURIComponent(m[1]);
+          if (!rel || rel.split('/').includes('..') || !existsSync(join(TREE, rel))) return next();
+          res.setHeader('Content-Type', IMAGE_TYPES[m[2]]);
+          res.end(readFileSync(join(TREE, rel)));
+        });
+      },
       'astro:build:done': ({ dir }) => {
         const out = fileURLToPath(dir);
         const wanted = new Map(); // image → the first built file that shows it
