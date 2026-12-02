@@ -862,7 +862,7 @@ hr {
 .band h2 .inv {
   background: var(--ink);
   color: var(--paper);
-  padding: 0 0.3em;
+  padding: 0 0.15em; /* 0.3em left the comma after it standing apart */
 }
 .band p {
   margin: 0 0 0.75rem;
