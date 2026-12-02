@@ -877,7 +877,7 @@ def div_attrs(info: str, line: int, nudges: Nudges) -> Attrs:
 
 
 # boxes' and columns' own keys and classes;
-DIV_KEYS = frozenset({"title", "title-style", "wrap", "valign", "gap", "length"})
+DIV_KEYS = frozenset({"title", "title-style", "wrap", "valign", "gap", "length", "corner", "radius"})
 DIV_CLASSES = frozenset({"box", "shade", "columns", "column"})  # the rest of a ::: {…}: check_attrs
 COLUMNS_INFO = re.compile(r"^columns$|(?:^|[\s{])\.columns(?=[\s}]|$)")  # what opens :::: {.columns}
 

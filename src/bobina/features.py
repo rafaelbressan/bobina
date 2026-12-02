@@ -42,6 +42,12 @@ FEATURES = {
         "and plain text, and a box with a QR in its white tile beside two lines, printed as the preview (the QR "
         "scanned): the black even, the tile white; plain small white text prints thin (bold holds up better)",
     },
+    "box-corners": {
+        "title": "box corners (corner=chamfer, round, pill): a frame's diagonal and curved lines",
+        "where": "documents with ::: {.box corner=…} (docs/guides/layout.md)",
+        "tested_on_paper": False,
+        "evidence": "",
+    },
     "columns": {
         "title": "columns side by side (:::: {.columns}), each row of them printed as one image",
         "where": "documents with :::: {.columns} (docs/guides/layout-columns.md)",
