@@ -1,7 +1,7 @@
 ---
 import '../styles/site.css';
 import Palette from '../components/Palette.astro';
-import { FOOT, isCurrent, NAV } from '../lib/nav';
+import { currentOf, FOOT, NAV } from '../lib/nav';
 import { release, SITE_URL } from '../lib/site';
 
 interface Props {
@@ -46,7 +46,7 @@ const desc =
           <b>bobina</b><small>v{release.version}</small>
         </a>
         <nav class="nav" aria-label="Sections">
-          {NAV.map((n) => <a href={n.href} aria-current={isCurrent(n, slug) ? 'page' : undefined}>{n.label}</a>)}
+          {NAV.map((n) => <a href={n.href} aria-current={currentOf(n, slug)}>{n.label}</a>)}
         </nav>
         <form class="search" action="/search/" role="search">
           <label class="visually-hidden" for="q">Search the docs</label>
@@ -58,7 +58,7 @@ const desc =
           <div class="menu-panel">
             <nav class="nav" aria-label="Sections">
               <a href="/">Home</a>
-              {NAV.map((n) => <a href={n.href} aria-current={isCurrent(n, slug) ? 'page' : undefined}>{n.label}</a>)}
+              {NAV.map((n) => <a href={n.href} aria-current={currentOf(n, slug)}>{n.label}</a>)}
             </nav>
             <form class="search" action="/search/" role="search">
               <label class="visually-hidden" for="q2">Search the docs</label>

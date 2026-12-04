@@ -57,9 +57,15 @@ export const SIDE: { title: string; items: NavItem[] }[] = [
 /** The footer's links (GitHub and the llms files are added by the layout). */
 export const FOOT: NavItem[] = [...pick('changelog'), ...MORE];
 
-/** Whether a link is the current page or its section. */
-export const isCurrent = (n: NavItem, slug: string) =>
-  n.current ? n.current(slug) : n.slug !== '' && (n.slug === slug || n.slug === sectionOf(slug));
+/**
+ * aria-current for a link: "page" when it is this very page, "true" when this page is in its section (on /tested/,
+ * Tested on paper is the page and Printers its section), nothing otherwise.
+ */
+export function currentOf(n: NavItem, slug: string): 'page' | 'true' | undefined {
+  if (n.slug === '') return undefined;
+  if (n.slug === slug) return 'page';
+  return (n.current ? n.current(slug) : n.slug === sectionOf(slug)) ? 'true' : undefined;
+}
 
 /** Which section a page belongs to (for the "you are here" mark). */
 export function sectionOf(slug: string): string {
