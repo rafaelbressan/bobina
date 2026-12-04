@@ -65,8 +65,14 @@
     } catch {
       return show('', `Search needs the built site. ${HINT}`);
     }
-    const found = await pagefind.search(q);
-    const pages = await Promise.all(found.results.slice(0, 8).map((r: any) => r.data()));
+    let found: any, pages: any[];
+    try {
+      found = await pagefind.search(q);
+      pages = await Promise.all(found.results.slice(0, 8).map((r: any) => r.data()));
+    } catch {
+      if (n === seq) show('', `Search failed (the index did not load). ${HINT}`);
+      return;
+    }
     if (n !== seq) return; // a newer query is on its way
     let id = 0;
     // href in single quotes: scripts/check.mjs reads href="…" in the HTML as links to check
