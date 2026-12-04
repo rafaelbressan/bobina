@@ -9,7 +9,7 @@ interface Props {
 const { md, tokens, source, sourceLabel } = Astro.props;
 ---
 
-<div class="tools">
+<div class="tools" data-pagefind-ignore>
   <button type="button" class="btn" data-copy-md={md} hidden>
     <span data-label>Copy for AI</span> <small>~{tokens.toLocaleString('en-US')} tokens</small>
   </button>
