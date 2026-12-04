@@ -278,6 +278,7 @@ class Layout:
         self.reversed = False  # laid out to be inverted once more (the band title of a box in an inverted box): its
         # white is black on paper (whiten)
         self.untested: set[str] = set()  # features not tested on paper this job used that no row records (P301)
+        self.spacing_said = False  # the front matter's leading was too large: said once (leading_too_large)
         self.block_gap, self.leading = self.spacing(meta)  # spacing: {block, leading} in the front matter
         self.whitened: dict[str, set] = {}  # size -> (line, is a table) of the white text made bold: one F206 (run)
 
@@ -471,9 +472,19 @@ class Layout:
                     return ch
         return ""
 
+    def leading_too_large(self, leading: int, tallest: int, line: int, own: bool) -> None:
+        """M101: the printer font's line (its height plus leading) cannot pass 255 dots (ESC 3). Said where the
+        leading was written: on the block, or once on the front matter's spacing: line."""
+        if own:
+            self.n.add("M101", f"leading={leading} too large for {tallest}x height", line)
+        elif not self.spacing_said:
+            self.spacing_said = True
+            self.n.add("M101", f"spacing: leading: {leading} too large for {tallest}x height",
+                       self.doc.meta_lines.get("spacing", line), "a smaller spacing: {leading: …}")  # fmt: skip
+
     def spacing(self, meta: dict) -> tuple[int, int | None]:
         """The front matter's spacing: {block: N, leading: N}: the dots between blocks (else the profile's
-        margins.block_gap_dots) and every paragraph's and table's leading= unless it has its own (else None: each
+        margins.block_gap_dots) and the leading= of every text block and table without its own (else None: each
         its default). Values as leading= takes them: 4, 4px, 1mm. Anything else: M101, the default kept."""
         block = int(self.p.get("margins.block_gap_dots", 12))
         given = meta.get("spacing")
@@ -484,7 +495,7 @@ class Layout:
         if not isinstance(given, dict):
             self.n.add("M101", f"spacing: {given} is not a value it takes: the profile's spacing", line, hint)
             return block, None
-        for k in sorted(set(given) - {"block", "leading"}):
+        for k in sorted(set(given) - {"block", "leading"}, key=str):  # YAML keys may be numbers too
             self.n.add("M101", f"spacing: {k} does nothing: spacing takes block and leading", line, hint)
         kv = {k: str(v) for k, v in given.items() if k in ("block", "leading")}
         attrs = Attrs(set(), kv)
@@ -962,7 +973,7 @@ class Layout:
             cap = pw + 1
         tallest = max([scale[1], *(c.scale[1] for c in cells if c is not None and c.scale)])
         if leading is not None and self.p.cell[1] * tallest + leading > 255:
-            self.n.add("M101", f"leading={leading} too large for {tallest}x height", line)
+            self.leading_too_large(leading, tallest, line, own="leading" in attrs.kv)
         lines = self.wrap(cells, (cap - pw) * unit, 0, line, measure, unit)
         rows = []
         for i, lc in enumerate(lines):
@@ -3228,6 +3239,9 @@ class Layout:
         every = [c for r in ([head] if head else []) + body for c in r]
         leading = self.attr_dots(t.attrs, "leading", self.said_at(t, "leading="), 200)
         leading = self.leading if leading is None else leading  # the front matter's spacing: {leading: …}
+        tall = (stretched or (1, 1))[1]
+        if not face and leading is not None and self.p.cell[1] * tall + leading > 255:
+            self.leading_too_large(leading, tall, self.said_at(t, "leading="), own="leading" in t.attrs.kv)
         if face:
             ink = _FontInk(self, *face, self.said_at(t, "font=" if "font" in t.attrs.kv else "size="), every, leading)
         else:

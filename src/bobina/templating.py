@@ -47,6 +47,7 @@ MAX_OUTPUT = 2_000_000  # characters
 MAX_SECONDS = 10  # one render (a label of a batch, a document): a usual one takes milliseconds
 RESERVED = {
     "bob",
+    "spacing",
     "profile",
     "locale",
     "lang",  # alias of locale (a natural guess)
