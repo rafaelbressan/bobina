@@ -125,9 +125,10 @@
     }
   });
 
-  // every search form opens the palette instead of /search/; the header's becomes a button
+  // the site's search forms (the header's, the 404's) open the palette instead of /search/; the header's becomes a
+  // button. Only those: Pagefind's own form on /search/ has role=search too.
   const keys = /Mac|iP(hone|ad)/.test(navigator.platform) ? '⌘K' : 'Ctrl K';
-  for (const form of document.querySelectorAll<HTMLFormElement>('form[role=search]')) {
+  for (const form of document.querySelectorAll<HTMLFormElement>('form.search, form.find')) {
     form.addEventListener('submit', (e) => {
       e.preventDefault();
       open((form.elements.namedItem('q') as HTMLInputElement | null)?.value ?? '');
