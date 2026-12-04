@@ -107,7 +107,10 @@
 
   dialog.addEventListener('close', () => opener?.focus());
   dialog.querySelector('.palette-close')!.addEventListener('click', () => dialog.close()); // a phone has no Esc
-  dialog.addEventListener('click', (e) => e.target === dialog && dialog.close()); // the backdrop
+  // the backdrop closes it: pressed and released there, not a text selection dragged out of the field
+  let downOnBackdrop = false;
+  dialog.addEventListener('pointerdown', (e) => (downOnBackdrop = e.target === dialog));
+  dialog.addEventListener('click', (e) => e.target === dialog && downOnBackdrop && dialog.close());
   input.addEventListener('input', () => {
     clearTimeout(timer);
     timer = window.setTimeout(search, 120);
