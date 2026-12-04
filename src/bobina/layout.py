@@ -37,7 +37,7 @@ TABLE_MIN = 6  # orientation=auto turns a table whose columns cannot keep this m
 TURN_FREE_MM = 80  # … when the turned table is no longer than this, or than twice the standing one
 TABLE_TEXT = ("bold", "italic", "underline")  # on a table's {…} line: every cell's text, titles too (they add up)
 TABLE_CLASSES = {"compact", "left", "center", "right", "flip", *TABLE_TEXT}  # what a table takes; the rest: M101
-TABLE_KEYS = {"align", "orientation", "width", "rotate", "id", "font", "size", "style"}
+TABLE_KEYS = {"align", "orientation", "width", "rotate", "id", "font", "size", "style", "leading"}
 TABLE_STYLES = ("plain", "receipt", "lines", "grid", "header-invert", "zebra")  # style= on a table; plain: the default
 CELL_HINT = (
     "a cell prints in its table's font: **bold**, *italic*, ~~strike~~, .underline and .invert work in it; font= and "
@@ -278,6 +278,7 @@ class Layout:
         self.reversed = False  # laid out to be inverted once more (the band title of a box in an inverted box): its
         # white is black on paper (whiten)
         self.untested: set[str] = set()  # features not tested on paper this job used that no row records (P301)
+        self.block_gap, self.leading = self.spacing(meta)  # spacing: {block, leading} in the front matter
         self.whitened: dict[str, set] = {}  # size -> (line, is a table) of the white text made bold: one F206 (run)
 
     # ------------------------------------------------------------ quotes
@@ -470,19 +471,42 @@ class Layout:
                     return ch
         return ""
 
-    def attr_dots(self, attrs, key: str, line: int, hi: int) -> int | None:
-        """`key=N` (dots), `Npx` or `Nmm` -> dots, or None when absent/invalid (M101)."""
+    def spacing(self, meta: dict) -> tuple[int, int | None]:
+        """The front matter's spacing: {block: N, leading: N}: the dots between blocks (else the profile's
+        margins.block_gap_dots) and every paragraph's and table's leading= unless it has its own (else None: each
+        its default). Values as leading= takes them: 4, 4px, 1mm. Anything else: M101, the default kept."""
+        block = int(self.p.get("margins.block_gap_dots", 12))
+        given = meta.get("spacing")
+        if given is None:
+            return block, None
+        line = self.doc.meta_lines.get("spacing", 0)
+        hint = "spacing: {block: 4, leading: 2} (dots, px or mm)"
+        if not isinstance(given, dict):
+            self.n.add("M101", f"spacing: {given} is not a value it takes: the profile's spacing", line, hint)
+            return block, None
+        for k in sorted(set(given) - {"block", "leading"}):
+            self.n.add("M101", f"spacing: {k} does nothing: spacing takes block and leading", line, hint)
+        kv = {k: str(v) for k, v in given.items() if k in ("block", "leading")}
+        attrs = Attrs(set(), kv)
+        got = {k: self.attr_dots(attrs, k, line, 200, said="spacing") for k in kv}
+        return (block if got.get("block") is None else got["block"]), got.get("leading")
+
+    def attr_dots(self, attrs, key: str, line: int, hi: int, said: str = "") -> int | None:
+        """`key=N` (dots), `Npx` or `Nmm` -> dots, or None when absent/invalid (M101). said: how the value was
+        written when not as key= (the front matter's spacing: {block: …})."""
         v = attrs.kv.get(key)
         if v is None:
             return None
+        named = f"spacing: {key}: {v}" if said else f"{key}={v}"
         m = UNIT_RE.match(str(v)) or re.match(r"^(\d+)()$", str(v))
         if not m:
-            self.n.add("M101", f"{key}={v}", line, f"{key}=4, {key}=4px or {key}=1mm")
+            hint = f"spacing: {{{key}: 4}}, 4px or 1mm" if said else f"{key}=4, {key}=4px or {key}=1mm"
+            self.n.add("M101", f"{named} is not a value it takes: the default" if said else named, line, hint)
             return None
         n = float(m.group(1))
         dots = self.p.mm_to_dots(n) if m.group(2) == "mm" else round(n)
         if dots > hi:
-            self.n.add("M101", f"{key}={v} is too large: using {hi} dots", line)
+            self.n.add("M101", f"{named} is too large: using {hi} dots", line)
             dots = hi
         return int(dots)
 
@@ -829,6 +853,7 @@ class Layout:
             attrs = Attrs(attrs.classes - {"invert"}, dict(attrs.kv))
         tracking = self.attr_dots(attrs, "tracking", line, 32) or 0
         leading = self.attr_dots(attrs, "leading", line, 200)
+        leading = self.leading if leading is None else leading  # the front matter's spacing: {leading: …}
         raw_indent = str(attrs.kv.get("indent", ""))
         indent_dots = self.attr_dots(attrs, "indent", line, self.W // 2) or 0
         indent_is_columns = raw_indent.isdigit()  # indent=4 means 4 columns; 4px / 2mm are physical
@@ -1037,7 +1062,7 @@ class Layout:
         """Blocks one under the other, the block gap between them (none before a paragraph's next lines): the
         document's, and the ones inside a ::: block."""
         rows: list = []
-        gap = int(self.p.get("margins.block_gap_dots", 12))
+        gap = self.block_gap
         for b in blocks:
             out = self.block(b, indent)
             if not out:
@@ -1691,7 +1716,7 @@ class Layout:
             out: list = []
             for row in rows:
                 if out:
-                    out.append(FeedRow(int(self.p.get("margins.block_gap_dots", 12))))
+                    out.append(FeedRow(self.block_gap))
                 out += self.column_row([cols[i] for i in row], [asked[i] for i in row], [aligns[i] for i in row],
                                        indent, room, gap, a, line)  # fmt: skip
         finally:
@@ -3201,10 +3226,12 @@ class Layout:
         head, body = self.table_white(t, head, body, style, face, stretched or (1, 1))
         marked = any(c.heavy for r in ([head] if head else []) + body for cell in r for c in cell)
         every = [c for r in ([head] if head else []) + body for c in r]
+        leading = self.attr_dots(t.attrs, "leading", self.said_at(t, "leading="), 200)
+        leading = self.leading if leading is None else leading  # the front matter's spacing: {leading: …}
         if face:
-            ink = _FontInk(self, *face, self.said_at(t, "font=" if "font" in t.attrs.kv else "size="), every)
+            ink = _FontInk(self, *face, self.said_at(t, "font=" if "font" in t.attrs.kv else "size="), every, leading)
         else:
-            ink = _NativeInk(self, stretched or (1, 1))
+            ink = _NativeInk(self, stretched or (1, 1), leading)
             if stretched:
                 self.jagged(stretched, self.said_at(t, "size="))
         if marked and (face is None or "bold" not in ink.fonts.get(True, "").lower()):  # native, or no bold file:
@@ -3948,7 +3975,7 @@ class Layout:
             lead = self.table_lead(ink, indent)
             cells = _cut(lead + [Cell(" ")] * shift + piece[1].cells, self.cols // ink.wh[0])
             reason = self.native_ok(cells)
-            row = TextRow(cells, ink.wh, "left", t.line, native=not reason, reason=reason)
+            row = TextRow(cells, ink.wh, "left", t.line, native=not reason, reason=reason, gap=ink.gap)
             if ink.wh[0] == 1 or not self.bars_in(indent):
                 return row
             # a stretched line cannot hold a 1x │: the quote bars are drawn into it, as text_block does
@@ -4518,11 +4545,12 @@ class _NativeInk:
     native = True
     scale = 1  # measure units per column
 
-    def __init__(self, lay: Layout, wh: tuple[int, int] = (1, 1)):
+    def __init__(self, lay: Layout, wh: tuple[int, int] = (1, 1), leading: int | None = None):
         self.em = lay.em
         self.wh = wh
+        self.gap = leading  # leading=: the dots under each line (None: the profile's native.line_gap_dots)
         self.unit = lay.p.cell[0] * wh[0]
-        self.line_h = lay.em.row_height(TextRow([Cell(" ")], wh))
+        self.line_h = lay.em.row_height(TextRow([Cell(" ")], wh, gap=leading))
         self.text_h = lay.p.cell[1] * wh[1]
 
     measure = staticmethod(columns)
@@ -4561,7 +4589,7 @@ class _FontInk:
 
     native = False
 
-    def __init__(self, lay: Layout, fam: str, px: int, line: int, cells: list[list[Cell]]):
+    def __init__(self, lay: Layout, fam: str, px: int, line: int, cells: list[list[Cell]], leading: int | None = None):
         self.lay, self.fam, self.px, self.line = lay, fam, px, line
         self.context = "".join(c.ch for cs in cells for c in cs)  # Han next to kana is Japanese
         self.fallback = rasterfont.resolve("DejaVu Sans").path
@@ -4574,7 +4602,7 @@ class _FontInk:
         self.unit = round(self.scale / 64)
         asc, desc = base.getmetrics()
         self.asc, self.text_h = asc, asc + desc
-        self.line_h = self.text_h + max(2, round(px * 0.25))  # the leading of a raster paragraph
+        self.line_h = self.text_h + (max(2, round(px * 0.25)) if leading is None else leading)  # as a paragraph
         for cs in cells:
             for c in cs:
                 self.path(c)

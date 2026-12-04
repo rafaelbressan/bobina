@@ -694,24 +694,25 @@ File extension: **`.bob.md`** (canonical); `.bob` is accepted. Encoding: UTF-8.
 
 ```yaml
 ---
-bob: 1                         # format version (informational for now)
-profile: mtp-ii-58             # printer profile; the CLI or the printer config can override it
+bob: 1                         # format version
+profile: mtp-ii-58             # printer profile; the CLI or printer config override it
 locale: pt-BR                  # BCP 47 (`lang:` too): dates, numbers, money; default: the machine's (§7.1)
-timezone: America/Sao_Paulo    # IANA; default: the system zone
-align: left                    # default alignment: left | center | right | justify
-size: normal                   # default text size (§5)
+timezone: America/Sao_Paulo    # IANA; default: the system's
+align: left                    # left | center | right | justify
+size: normal                   # text size (§5)
 fonts:                         # font roles and aliases (§4)
   body: native
   title: native
   code: IBM Plex Mono
   hand: Z003
-image: { dither: floyd-steinberg, gamma: 1.8 }   # photo defaults (§6.5)
+image: { dither: floyd-steinberg, gamma: 1.8 }   # photos (§6.5)
 tasks: { done: strike }        # strike (default) | check | plain (§2)
-counters:                      # persistent sequences (§7.3)
+spacing: { block: 4, leading: 2 }   # dots between blocks; default leading=
+counters:                      # sequences (§7.3)
   ticket: { start: 1, format: "A-{:03}" }
-allow: [F301]                  # nudge codes accepted for this document (silenced)
+allow: [F301]                  # nudge codes silenced for this document
 template: receipt              # fill a template (§8); the other keys become its fields
-labels: { pt: { total: Total } }   # override a template's fixed labels
+labels: { pt: { total: Total } }   # a template's fixed labels
 ---
 ```
 
@@ -765,7 +766,7 @@ Pandoc syntax: `.class`, `key=value`, `key="quoted value"`. They go:
 | `rotate=` | clockwise, like CSS: `90`, `180`, `270` exact; other angles allowed (nudge `B102`); always raster | ✓ |
 | `render=raster\|native` | force how a block is printed (text blocks and QR codes) | ✓ |
 | `thickness=` | divider stroke in dots (minimum 2, nudge `B101`) | ✓ |
-| `leading=` | space between lines: `leading=18` dots, `18px` or `2mm`. Printer font: line height + N (`ESC 3`) | ✓ |
+| `leading=` | space between lines (tables too): `leading=18` dots, `18px` or `2mm`. Printer font: line height + N (`ESC 3`) | ✓ |
 | `tracking=` | extra space after each character, in dots (≤ 32). Printer font: `ESC SP n`, ×2 at 2× width (not on the MTP-II: `native.tracking_unscaled_at`) | ✓ |
 | `indent=` | left indent: `indent=4` columns, or `indent=3mm` / `24px`; wrapped lines stay aligned | ✓ |
 

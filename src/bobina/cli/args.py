@@ -60,6 +60,7 @@ OBJECTS (fenced blocks)
 
 FRONT MATTER
   locale: pt-BR · timezone: America/Sao_Paulo · profile: mtp-ii-58 · align · size
+  spacing: {block: 4, leading: 2} (dots between blocks; every paragraph's and table's leading=)
   fonts: {body: native|Atkinson Hyperlegible, title: …, code: IBM Plex Mono, ALIAS: FAMILY}
   image: {dither: floyd-steinberg|atkinson|bayer|threshold, gamma: 1.8}
   counters: {ticket: {start: 1, step: 1, stop: 99, wrap: true, format: "A-{:03}", style: letters}}

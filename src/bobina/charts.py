@@ -101,7 +101,7 @@ def table_block(lay, t: Table, indent: int) -> list:
         under = plain(t, True)
         if chart.kept is not None:  # last=N: the rows of the points the chart kept, not the last N rows
             under = only_rows(under, chart.kept)
-        rows += [FeedRow(int(lay.p.get("margins.block_gap_dots", 12))), *lay.table(last_rows(lay, under), indent)]
+        rows += [FeedRow(lay.block_gap), *lay.table(last_rows(lay, under), indent)]
     return rows
 
 
