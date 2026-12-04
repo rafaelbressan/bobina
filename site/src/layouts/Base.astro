@@ -1,7 +1,7 @@
 ---
 import '../styles/site.css';
 import Palette from '../components/Palette.astro';
-import { NAV, MORE, sectionOf } from '../lib/nav';
+import { FOOT, isCurrent, NAV } from '../lib/nav';
 import { release, SITE_URL } from '../lib/site';
 
 interface Props {
@@ -11,7 +11,6 @@ interface Props {
   md?: string | null; // the .md twin of this page
 }
 const { title, description, slug, md } = Astro.props;
-const section = sectionOf(slug);
 const canonical = new URL(Astro.url.pathname, SITE_URL).href;
 const fullTitle = slug === '' ? title : `${title} · bobina`;
 const desc =
@@ -47,7 +46,7 @@ const desc =
           <b>bobina</b><small>v{release.version}</small>
         </a>
         <nav class="nav" aria-label="Sections">
-          {NAV.map((n) => <a href={n.href} aria-current={section === n.slug ? 'page' : undefined}>{n.label}</a>)}
+          {NAV.map((n) => <a href={n.href} aria-current={isCurrent(n, slug) ? 'page' : undefined}>{n.label}</a>)}
         </nav>
         <form class="search" action="/search/" role="search">
           <label class="visually-hidden" for="q">Search the docs</label>
@@ -59,7 +58,7 @@ const desc =
           <div class="menu-panel">
             <nav class="nav" aria-label="Sections">
               <a href="/">Home</a>
-              {NAV.map((n) => <a href={n.href} aria-current={section === n.slug ? 'page' : undefined}>{n.label}</a>)}
+              {NAV.map((n) => <a href={n.href} aria-current={isCurrent(n, slug) ? 'page' : undefined}>{n.label}</a>)}
             </nav>
             <form class="search" action="/search/" role="search">
               <label class="visually-hidden" for="q2">Search the docs</label>
@@ -74,7 +73,7 @@ const desc =
     <footer class="foot">
       <div class="foot-in">
         <ul>
-          {MORE.map((n) => <li><a href={n.href}>{n.label}</a></li>)}
+          {FOOT.map((n) => <li><a href={n.href}>{n.label}</a></li>)}
           <li><a href={release.repo}>GitHub</a></li>
           <li><a href="/llms.txt">llms.txt</a></li>
           <li><a href="/llms-full.txt">llms-full.txt</a></li>

@@ -31,6 +31,18 @@ export const NAV: NavItem[] = [
 
 export const MORE: NavItem[] = [item('security', 'Security'), item('tested', 'Tested on paper'), item('schemas', 'JSON schemas')];
 
+/** The side navigation of a docs page: every page worth a link, in groups. Nothing the header leaves out is lost. */
+export const SIDE: { title: string; items: NavItem[] }[] = [
+  { title: 'Docs', items: [item('', 'Home'), ...NAV] },
+  { title: 'More', items: [...MORE, { slug: 'llms.txt', label: 'llms.txt', href: '/llms.txt' }] },
+];
+
+/** The footer's links (GitHub and the llms files are added by the layout). */
+export const FOOT: NavItem[] = MORE;
+
+/** Whether a link is the current page or its section. */
+export const isCurrent = (n: NavItem, slug: string) => n.slug !== '' && (n.slug === slug || n.slug === sectionOf(slug));
+
 /** Which section a page belongs to (for the "you are here" mark). */
 export function sectionOf(slug: string): string {
   const top = slug.split('/')[0];
