@@ -6,6 +6,7 @@ export interface NavItem {
   slug: string;
   label: string;
   href: string;
+  current?: (slug: string) => boolean; // when the page's own slug or section is not enough
 }
 
 const item = (slug: string, label: string, fallback?: string): NavItem => ({
@@ -15,8 +16,8 @@ const item = (slug: string, label: string, fallback?: string): NavItem => ({
   ...(fallback ? { href: fallback } : {}),
 });
 
-/** The main sections. A release older than docs/agents.md has the MCP section in the CLI reference. */
-export const NAV: NavItem[] = [
+/** Every section of the docs. A release older than docs/agents.md has the MCP section in the CLI reference. */
+export const SECTIONS: NavItem[] = [
   item('install', 'Install'),
   item('guides', 'Guides'),
   item('cli', 'CLI'),
@@ -29,19 +30,36 @@ export const NAV: NavItem[] = [
   item('changelog', 'Changelog'),
 ];
 
+const pick = (...slugs: string[]) => SECTIONS.filter((n) => slugs.includes(n.slug));
+
+/** What you look things up in: the Reference index (/reference/) and the side navigation's Reference group. */
+const REFERENCE = ['cli', 'format', 'problems', 'pay', 'contact', 'printers', 'schemas'];
+
+/** The header and the phone menu: start, learn, look up, automate. */
+export const NAV: NavItem[] = [
+  ...pick('install', 'guides'),
+  { slug: 'reference', label: 'Reference', href: '/reference/', current: (slug) => slug === 'reference' || REFERENCE.includes(sectionOf(slug)) },
+  ...pick('agents'),
+];
+
 export const MORE: NavItem[] = [item('security', 'Security'), item('tested', 'Tested on paper'), item('schemas', 'JSON schemas')];
 
 /** The side navigation of a docs page: every page worth a link, in groups. Nothing the header leaves out is lost. */
 export const SIDE: { title: string; items: NavItem[] }[] = [
-  { title: 'Docs', items: [item('', 'Home'), ...NAV] },
-  { title: 'More', items: [...MORE, { slug: 'llms.txt', label: 'llms.txt', href: '/llms.txt' }] },
+  { title: 'Docs', items: [item('', 'Home'), ...pick('install', 'guides', 'agents')] },
+  { title: 'Reference', items: [...pick(...REFERENCE.filter((s) => s !== 'schemas')), ...MORE.filter((n) => n.slug === 'schemas')] },
+  {
+    title: 'More',
+    items: [...pick('changelog'), ...MORE.filter((n) => n.slug !== 'schemas'), { slug: 'llms.txt', label: 'llms.txt', href: '/llms.txt' }],
+  },
 ];
 
 /** The footer's links (GitHub and the llms files are added by the layout). */
-export const FOOT: NavItem[] = MORE;
+export const FOOT: NavItem[] = [...pick('changelog'), ...MORE];
 
 /** Whether a link is the current page or its section. */
-export const isCurrent = (n: NavItem, slug: string) => n.slug !== '' && (n.slug === slug || n.slug === sectionOf(slug));
+export const isCurrent = (n: NavItem, slug: string) =>
+  n.current ? n.current(slug) : n.slug !== '' && (n.slug === slug || n.slug === sectionOf(slug));
 
 /** Which section a page belongs to (for the "you are here" mark). */
 export function sectionOf(slug: string): string {

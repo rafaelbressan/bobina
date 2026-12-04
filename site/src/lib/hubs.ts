@@ -45,14 +45,26 @@ export async function hubs(): Promise<Hub[]> {
     ...ids.filter((id) => id.startsWith('docs/printers/')).map((id) => itemOf(id)!),
     itemOf('docs/TESTED.md', 'What was tested on paper'),
   ].filter((x): x is HubItem => x !== null);
+  const PRINTERS_INTRO =
+    'bobina was calibrated on a minimum-quality printer: every default of a measured profile comes from a printed and photographed test. Other profiles are imported from escpos-printer-db and conservative until calibrated (`bobina profile list` says which are measured; `bobina calibrate tear` and `bobina calibrate feed` measure yours).';
+  // the reference: what you look things up in, one line each (the header's Reference)
+  const page = (slug: string, title: string, summary: string) => {
+    const e = entries.find((x) => slugOf(x.id) === slug);
+    return e ? { ...itemOf(e.id, title)!, summary } : null; // a first paragraph is not always a summary (Status: draft)
+  };
+  const reference = [
+    page('cli', 'CLI reference', 'Every command and option, the confirmation screen and the exit codes.'),
+    page('format', 'Document format', 'The `.bob.md` format: Markdown, attributes, fonts, sizes, codes and templates.'),
+    page('problems', 'Problem codes', 'Every warning and error bobina prints, with what to do.'),
+    page('pay', 'Payment codes', 'Payment QR codes (Pix, UPI, SEPA…) from one block.'),
+    page('contact', 'Contact codes', 'QR codes that open a chat or a profile.'),
+    { title: 'Printers', href: htmlUrl('printers'), md: mdUrl('printers'), summary: 'The printer profiles, measured and imported, and how to calibrate yours.' },
+    page('schemas', 'JSON schemas', 'The schemas of every `--json` output.'),
+  ].filter((x): x is HubItem => x !== null);
   return [
+    hub('reference', 'Reference', 'What to look things up in: the commands, the document format and the codes bobina prints.', reference),
     hub('guides', 'Guides', 'Step by step, with real files from the repository.', guides),
-    hub(
-      'printers',
-      'Printers',
-      'bobina was calibrated on a minimum-quality printer: every default of a measured profile comes from a printed and photographed test. Other profiles are imported from escpos-printer-db and conservative until calibrated (`bobina profile list` says which are measured; `bobina calibrate tear` and `bobina calibrate feed` measure yours).',
-      printers,
-    ),
+    hub('printers', 'Printers', PRINTERS_INTRO, printers),
     hub('search', 'Search', 'Search runs in your browser. Without JavaScript, the whole docs are also one file, `llms-full.txt`, to read or search as text.', [
       { title: 'llms-full.txt', href: '/llms-full.txt', md: '/llms-full.txt', summary: 'the docs in one file' },
       { title: 'llms.txt', href: '/llms.txt', md: '/llms.txt', summary: 'the index, with the facts an agent needs first' },
