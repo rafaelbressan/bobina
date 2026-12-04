@@ -86,8 +86,10 @@ const desc =
     </footer>
     <Palette />
     <script>
-      // a printed ticket shown smaller than its dots is smoothed, not decimated (site.css: .is-scaled)
-      const fit = (img: HTMLImageElement) => img.classList.toggle('is-scaled', img.naturalWidth > 0 && img.width < img.naturalWidth);
+      // a printed ticket shown on fewer device pixels than it has dots is smoothed, not decimated (site.css:
+      // .is-scaled); on a 2x or 3x screen a 384-dot ticket 314px wide still has more pixels than dots: kept sharp
+      const fit = (img: HTMLImageElement) =>
+        img.classList.toggle('is-scaled', img.naturalWidth > 0 && img.width * devicePixelRatio < img.naturalWidth);
       const tickets = document.querySelectorAll<HTMLImageElement>('.prose img, .paper img');
       for (const img of tickets) img.complete ? fit(img) : img.addEventListener('load', () => fit(img));
       addEventListener('resize', () => tickets.forEach(fit));
