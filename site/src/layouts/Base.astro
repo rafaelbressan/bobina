@@ -1,6 +1,7 @@
 ---
 import '../styles/site.css';
-import { NAV, MORE, sectionOf } from '../lib/nav';
+import Palette from '../components/Palette.astro';
+import { currentOf, FOOT, NAV } from '../lib/nav';
 import { release, SITE_URL } from '../lib/site';
 
 interface Props {
@@ -10,7 +11,6 @@ interface Props {
   md?: string | null; // the .md twin of this page
 }
 const { title, description, slug, md } = Astro.props;
-const section = sectionOf(slug);
 const canonical = new URL(Astro.url.pathname, SITE_URL).href;
 const fullTitle = slug === '' ? title : `${title} · bobina`;
 const desc =
@@ -46,22 +46,24 @@ const desc =
           <b>bobina</b><small>v{release.version}</small>
         </a>
         <nav class="nav" aria-label="Sections">
-          {NAV.map((n) => <a href={n.href} aria-current={section === n.slug ? 'page' : undefined}>{n.label}</a>)}
+          {NAV.map((n) => <a href={n.href} aria-current={currentOf(n, slug)}>{n.label}</a>)}
         </nav>
         <form class="search" action="/search/" role="search">
           <label class="visually-hidden" for="q">Search the docs</label>
           <input id="q" name="q" type="search" placeholder="Search the docs" />
+          <button type="button" class="search-open" hidden>Search… <kbd>⌘K</kbd></button>
         </form>
         <details class="menu">
           <summary>Menu</summary>
           <div class="menu-panel">
             <nav class="nav" aria-label="Sections">
               <a href="/">Home</a>
-              {NAV.map((n) => <a href={n.href} aria-current={section === n.slug ? 'page' : undefined}>{n.label}</a>)}
+              {NAV.map((n) => <a href={n.href} aria-current={currentOf(n, slug)}>{n.label}</a>)}
             </nav>
             <form class="search" action="/search/" role="search">
               <label class="visually-hidden" for="q2">Search the docs</label>
               <input id="q2" name="q" type="search" placeholder="Search the docs" />
+              <button type="button" class="search-open" hidden>Search… <kbd>⌘K</kbd></button>
             </form>
           </div>
         </details>
@@ -71,7 +73,7 @@ const desc =
     <footer class="foot">
       <div class="foot-in">
         <ul>
-          {MORE.map((n) => <li><a href={n.href}>{n.label}</a></li>)}
+          {FOOT.map((n) => <li><a href={n.href}>{n.label}</a></li>)}
           <li><a href={release.repo}>GitHub</a></li>
           <li><a href="/llms.txt">llms.txt</a></li>
           <li><a href="/llms-full.txt">llms-full.txt</a></li>
@@ -82,6 +84,16 @@ const desc =
         </p>
       </div>
     </footer>
+    <Palette />
+    <script>
+      // a printed ticket shown on fewer device pixels than it has dots is smoothed, not decimated (site.css:
+      // .is-scaled); on a 2x or 3x screen a 384-dot ticket 314px wide still has more pixels than dots: kept sharp
+      const fit = (img: HTMLImageElement) =>
+        img.classList.toggle('is-scaled', img.naturalWidth > 0 && img.width * devicePixelRatio < img.naturalWidth);
+      const tickets = document.querySelectorAll<HTMLImageElement>('.prose img, .paper img');
+      for (const img of tickets) img.complete ? fit(img) : img.addEventListener('load', () => fit(img));
+      addEventListener('resize', () => tickets.forEach(fit));
+    </script>
     <script>
       // the phone menu closes with Escape or a tap outside it, like any menu
       const menu = document.querySelector<HTMLDetailsElement>('details.menu');

@@ -1,0 +1,171 @@
+---
+// Search as a command palette: ⌘K / Ctrl+K, or the header's search button. Pagefind's JS API (the index is built
+// after astro, `pagefind --site dist`), loaded on the first search. Without JS the header form posts to /search/.
+---
+
+<dialog class="palette" aria-label="Search the docs">
+  <div class="palette-box">
+    <div class="palette-field">
+      <input
+        type="text"
+        role="combobox"
+        aria-label="Search the docs"
+        aria-expanded="false"
+        aria-controls="palette-list"
+        aria-autocomplete="list"
+        placeholder="Search the docs"
+        autocomplete="off"
+        spellcheck="false"
+        enterkeyhint="go"
+      />
+      <button type="button" class="palette-close"><span class="wide">Esc</span><span class="narrow">Close</span></button>
+    </div>
+    <ul id="palette-list" role="listbox" aria-label="Results"></ul>
+    <p class="palette-status" aria-live="polite"></p>
+  </div>
+</dialog>
+
+<script>
+  const dialog = document.querySelector<HTMLDialogElement>('dialog.palette')!;
+  const input = dialog.querySelector('input')!;
+  const list = dialog.querySelector('ul')!;
+  const status = dialog.querySelector('p')!;
+  const HINT = 'A problem code (E107) finds its page; the whole docs are one file: llms-full.txt.';
+  const PAGEFIND = '/pagefind/pagefind.js';
+  let pagefind: any, opener: HTMLElement | null, timer = 0, seq = 0, active = -1, shown = '';
+
+  const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+  const options = () => [...list.querySelectorAll<HTMLAnchorElement>('[role=option]')];
+  const mark = (i: number) => {
+    const all = options();
+    if (!all.length) return;
+    active = (i + all.length) % all.length;
+    all.forEach((a, j) => a.setAttribute('aria-selected', String(j === active)));
+    input.setAttribute('aria-activedescendant', all[active].id);
+    all[active].scrollIntoView({ block: 'nearest' });
+  };
+  const show = (html: string, text: string, q = '') => {
+    shown = q; // the query the list is for
+    list.innerHTML = html;
+    status.textContent = text;
+    input.setAttribute('aria-expanded', String(!!html));
+    input.removeAttribute('aria-activedescendant');
+    active = -1;
+    if (html) mark(0);
+  };
+
+  async function search() {
+    const q = input.value.trim();
+    const n = ++seq;
+    if (!q) return show('', '');
+    try {
+      if (!pagefind) {
+        pagefind = await import(/* @vite-ignore */ PAGEFIND);
+        await pagefind.options({ excerptLength: 16 });
+      }
+    } catch {
+      return show('', `Search needs the built site. ${HINT}`);
+    }
+    let found: any, pages: any[];
+    try {
+      found = await pagefind.search(q);
+      pages = await Promise.all(found.results.slice(0, 8).map((r: any) => r.data()));
+    } catch {
+      if (n === seq) show('', `Search failed (the index did not load). ${HINT}`);
+      return;
+    }
+    if (n !== seq) return; // a newer query is on its way
+    let id = 0;
+    // href in single quotes: scripts/check.mjs reads href="…" in the HTML as links to check
+    const option = (url: string, inner: string, sub = false) =>
+      `<li role="none"${sub ? ' class="sub"' : ''}><a role="option" id="po${id++}" href='${esc(url)}'>${inner}</a></li>`;
+    const html = pages
+      .map(
+        (p: any) =>
+          option(p.url, `<b>${esc(p.meta.title)}</b><span>${p.excerpt}</span>`) +
+          p.sub_results
+            .filter((s: any) => s.title !== p.meta.title)
+            .slice(0, 3)
+            .map((s: any) => option(s.url, esc(s.title), true))
+            .join(''),
+      )
+      .join('');
+    const count = found.results.length;
+    show(html, count ? `${count} page${count === 1 ? '' : 's'}${count > 8 ? ', the first 8' : ''}` : `No results for “${q}”. ${HINT}`, q);
+  }
+
+  function open(q = '', instant = false) {
+    if (dialog.open) return;
+    opener = document.activeElement as HTMLElement;
+    dialog.toggleAttribute('data-instant', instant); // opened from the keyboard: no animation
+    input.value = q;
+    show('', '');
+    dialog.showModal();
+    input.focus();
+    if (q) search();
+  }
+
+  dialog.addEventListener('close', () => opener?.focus());
+  dialog.querySelector('.palette-close')!.addEventListener('click', () => dialog.close()); // a phone has no Esc
+  // the backdrop closes it: pressed and released there, not a text selection dragged out of the field
+  let downOnBackdrop = false;
+  dialog.addEventListener('pointerdown', (e) => (downOnBackdrop = e.target === dialog));
+  dialog.addEventListener('click', (e) => e.target === dialog && downOnBackdrop && dialog.close());
+  input.addEventListener('input', () => {
+    clearTimeout(timer);
+    timer = window.setTimeout(search, 120);
+  });
+  input.addEventListener('keydown', (e) => {
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      mark(active + (e.key === 'ArrowDown' ? 1 : -1));
+    } else if (e.key === 'Enter' && !e.isComposing) {
+      e.preventDefault();
+      // ⌘/Ctrl+Enter: a new tab, as a modified click on a link would
+      const go = () => {
+        const a = options()[active];
+        if (!a || shown !== input.value.trim()) return;
+        if (e.metaKey || e.ctrlKey) window.open(a.href, '_blank', 'noopener');
+        else location.href = a.href;
+      };
+      // typed faster than the debounce: search now and go to what this query finds, not the previous one's
+      if (shown !== input.value.trim()) {
+        clearTimeout(timer);
+        search().then(go);
+      } else go();
+    }
+  });
+  list.addEventListener('mousemove', (e) => {
+    const a = (e.target as Element).closest('[role=option]');
+    if (a) mark(options().indexOf(a as HTMLAnchorElement));
+  });
+  document.addEventListener('keydown', (e) => {
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+      e.preventDefault();
+      dialog.open ? dialog.close() : open('', true);
+    }
+  });
+
+  // the site's search forms (the header's, the 404's) open the palette instead of /search/; the header's becomes a
+  // button. Only those: Pagefind's own form on /search/ has role=search too.
+  const keys = /Mac|iP(hone|ad)/.test(navigator.platform) ? '⌘K' : 'Ctrl K';
+  for (const form of document.querySelectorAll<HTMLFormElement>('form.search, form.find')) {
+    form.addEventListener('submit', (e) => {
+      e.preventDefault();
+      open((form.elements.namedItem('q') as HTMLInputElement | null)?.value ?? '');
+    });
+    const button = form.querySelector<HTMLButtonElement>('.search-open');
+    if (!button) continue;
+    form.classList.add('is-palette');
+    button.hidden = false;
+    button.querySelector('kbd')!.textContent = keys;
+    button.addEventListener('click', () => {
+      const menu = button.closest('details');
+      if (menu) {
+        menu.open = false;
+        menu.querySelector('summary')!.focus(); // where focus comes back to
+      }
+      open();
+    });
+  }
+</script>
