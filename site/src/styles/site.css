@@ -45,6 +45,7 @@
   --ticket-ink: #1d1b18;
   --shadow: 0 1px 0 #0000000d, 0 10px 24px -14px #3a2f1a66;
   --edge: #3a2f1a73;
+  --img-rule: #c9c4b8; /* light grey: a hairline on the paper, and still a light line on the dark theme */
   --body: 'Atkinson Hyperlegible', system-ui, sans-serif;
   --mono: 'Terminus', ui-monospace, 'DejaVu Sans Mono', Menlo, Consolas, monospace;
   --display: 'Spleen', 'Terminus', ui-monospace, monospace;
@@ -398,18 +399,17 @@ a {
 .prose li {
   margin: 0.25rem 0;
 }
+/* a ticket in the docs: the image as printed, with a hairline to show where the paper ends, in both themes */
 .prose img {
   max-width: 100%;
   height: auto;
   image-rendering: pixelated;
-  mix-blend-mode: multiply;
-  background: var(--ticket);
+  border: 1px solid var(--img-rule);
 }
-@media (prefers-color-scheme: dark) {
-  .prose img {
-    mix-blend-mode: normal;
-    padding: 6px;
-  }
+/* shown smaller than its dots (a phone): nearest-neighbour would drop whole dots, bars of a barcode among them */
+.prose img.is-scaled,
+.paper img.is-scaled {
+  image-rendering: auto;
 }
 
 code,

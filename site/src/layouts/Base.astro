@@ -83,6 +83,13 @@ const desc =
       </div>
     </footer>
     <script>
+      // a printed ticket shown smaller than its dots is smoothed, not decimated (site.css: .is-scaled)
+      const fit = (img: HTMLImageElement) => img.classList.toggle('is-scaled', img.naturalWidth > 0 && img.width < img.naturalWidth);
+      const tickets = document.querySelectorAll<HTMLImageElement>('.prose img, .paper img');
+      for (const img of tickets) img.complete ? fit(img) : img.addEventListener('load', () => fit(img));
+      addEventListener('resize', () => tickets.forEach(fit));
+    </script>
+    <script>
       // the phone menu closes with Escape or a tap outside it, like any menu
       const menu = document.querySelector<HTMLDetailsElement>('details.menu');
       if (menu) {
