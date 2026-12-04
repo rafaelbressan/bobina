@@ -30,10 +30,15 @@ export const SECTIONS: NavItem[] = [
   item('changelog', 'Changelog'),
 ];
 
-const pick = (...slugs: string[]) => SECTIONS.filter((n) => slugs.includes(n.slug));
+/** What you look things up in, in this order: the Reference index (/reference/) and the side navigation's group. */
+export const REFERENCE = ['cli', 'format', 'problems', 'pay', 'contact', 'printers', 'schemas'];
 
-/** What you look things up in: the Reference index (/reference/) and the side navigation's Reference group. */
-const REFERENCE = ['cli', 'format', 'problems', 'pay', 'contact', 'printers', 'schemas'];
+export const MORE: NavItem[] = [item('security', 'Security'), item('tested', 'Tested on paper'), item('schemas', 'JSON schemas')];
+
+/** The links for these slugs, in the order given (a slug this release has no page for is left out). */
+function pick(...slugs: string[]): NavItem[] {
+  return slugs.map((slug) => [...SECTIONS, ...MORE].find((n) => n.slug === slug)).filter((n): n is NavItem => !!n);
+}
 
 /** The header and the phone menu: start, learn, look up, automate. */
 export const NAV: NavItem[] = [
@@ -42,16 +47,11 @@ export const NAV: NavItem[] = [
   ...pick('agents'),
 ];
 
-export const MORE: NavItem[] = [item('security', 'Security'), item('tested', 'Tested on paper'), item('schemas', 'JSON schemas')];
-
 /** The side navigation of a docs page: every page worth a link, in groups. Nothing the header leaves out is lost. */
 export const SIDE: { title: string; items: NavItem[] }[] = [
   { title: 'Docs', items: [item('', 'Home'), ...pick('install', 'guides', 'agents')] },
-  { title: 'Reference', items: [...pick(...REFERENCE.filter((s) => s !== 'schemas')), ...MORE.filter((n) => n.slug === 'schemas')] },
-  {
-    title: 'More',
-    items: [...pick('changelog'), ...MORE.filter((n) => n.slug !== 'schemas'), { slug: 'llms.txt', label: 'llms.txt', href: '/llms.txt' }],
-  },
+  { title: 'Reference', items: pick(...REFERENCE) },
+  { title: 'More', items: [...pick('changelog', 'security', 'tested'), { slug: 'llms.txt', label: 'llms.txt', href: '/llms.txt' }] },
 ];
 
 /** The footer's links (GitHub and the llms files are added by the layout). */

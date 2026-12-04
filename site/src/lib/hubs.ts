@@ -1,5 +1,6 @@
 // Pages that no single file holds: the guides and printers indexes (and the search page), as HTML and as .md.
 import { getCollection } from 'astro:content';
+import { REFERENCE } from './nav';
 import { htmlUrl, mdUrl, SITE_URL, slugOf, titleOf } from './site';
 
 export interface HubItem {
@@ -52,15 +53,20 @@ export async function hubs(): Promise<Hub[]> {
     const e = entries.find((x) => slugOf(x.id) === slug);
     return e ? { ...itemOf(e.id, title)!, summary } : null; // a first paragraph is not always a summary (Status: draft)
   };
-  const reference = [
-    page('cli', 'CLI reference', 'Every command and option, the confirmation screen and the exit codes.'),
-    page('format', 'Document format', 'The `.bob.md` format: Markdown, attributes, fonts, sizes, codes and templates.'),
-    page('problems', 'Problem codes', 'Every warning and error bobina prints, with what to do.'),
-    page('pay', 'Payment codes', 'Payment QR codes (Pix, UPI, SEPA…) from one block.'),
-    page('contact', 'Contact codes', 'QR codes that open a chat or a profile.'),
-    { title: 'Printers', href: htmlUrl('printers'), md: mdUrl('printers'), summary: 'The printer profiles, measured and imported, and how to calibrate yours.' },
-    page('schemas', 'JSON schemas', 'The schemas of every `--json` output.'),
-  ].filter((x): x is HubItem => x !== null);
+  const ABOUT: Record<string, [string, string]> = {
+    cli: ['CLI reference', 'Every command and option, the confirmation screen and the exit codes.'],
+    format: ['Document format', 'The `.bob.md` format: Markdown, attributes, fonts, sizes, codes and templates.'],
+    problems: ['Problem codes', 'Every warning and error bobina prints, with what to do.'],
+    pay: ['Payment codes', 'Payment QR codes (Pix, UPI, SEPA…) from one block.'],
+    contact: ['Contact codes', 'QR codes that open a chat or a profile.'],
+    printers: ['Printers', 'The printer profiles, measured and imported, and how to calibrate yours.'],
+    schemas: ['JSON schemas', 'The schemas of every `--json` output.'],
+  };
+  // in the side navigation's order (nav.ts REFERENCE); printers is an index page here, not a file
+  const reference = REFERENCE.map((slug) => {
+    const [title, summary] = ABOUT[slug];
+    return slug === 'printers' ? { title, href: htmlUrl(slug), md: mdUrl(slug), summary } : page(slug, title, summary);
+  }).filter((x): x is HubItem => x !== null);
   return [
     hub('reference', 'Reference', 'What to look things up in: the commands, the document format and the codes bobina prints.', reference),
     hub('guides', 'Guides', 'Step by step, with real files from the repository.', guides),
