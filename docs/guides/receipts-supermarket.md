@@ -22,7 +22,7 @@ Seven columns on 58 mm: a smaller font, the narrow columns given a width, the de
 {font=Terminus size=16px}
 ```
 
-`bobina check` says `column widths in Terminus 16px columns: IT 3 · CÓD 7 · DESCRIÇÃO 14 · QTD 5 · UN 2 · UNIT 5 ·
-TOTAL 6 (+6 gaps = 48 of 48)`. Each 13-digit code prints on two lines, of 7 and 6 digits, without a warning: you
+`bobina check` says `column widths in Terminus 16px columns: IT: 3 · CÓD: 7 · DESCRIÇÃO: 14 · QTD: 5 · UN: 2 ·
+UNIT: 5 · TOTAL: 6 (+6 gaps = 48 of 48)`. Each 13-digit code prints on two lines, of 7 and 6 digits, without a warning: you
 gave its column 7. The discount line starts under DESCRIÇÃO (one empty cell for each column before it) and
 takes the rest of the row. On 80 mm the same table has 72 columns, and DESCRIÇÃO takes the 24 more.

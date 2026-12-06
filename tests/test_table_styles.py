@@ -10,7 +10,7 @@ from bobina import imaging
 from bobina.engine import build
 from bobina.rows import BitmapRow, TextRow
 
-STYLES = ("plain", "receipt", "lines", "grid", "header-invert", "zebra")
+STYLES = ("plain", "receipt", "lines", "grid", "header-invert", "zebra", "bare")
 BILL = "| Item | Qty | Price |\n|---|--:|--:|\n| Espresso | 2 | 9,00 |\n| Cheese bread | 1 | 39,00 |\n" \
        "| Pie | 1 | 28,00 |\n| Water | 3 | 12,00 |\n"  # fmt: skip
 TOTALS = "| | |\n|---|--:|\n| SUBTOTAL | 88,00 |\n| TOTAL | 96,80 |\n"
@@ -228,10 +228,10 @@ def test_a_turned_table_without_titles_keeps_its_style_and_no_titles():
 # --- wrong values ------------------------------------------------------------------------------------------------
 
 
-def test_an_unknown_style_is_said_with_the_six_names_and_prints_plain():
+def test_an_unknown_style_is_said_with_every_name_and_prints_plain():
     res = styled(BILL, "style=recibo")
     note = next(n for n in res.nudges if n.code == "M101")
-    assert note.message == "style=recibo: unknown style; plain, receipt, lines, grid, header-invert, zebra"
+    assert note.message == "style=recibo: unknown style; plain, receipt, lines, grid, header-invert, zebra, bare"
     assert res.image.tobytes() == build(BILL).image.tobytes()
 
 
@@ -604,3 +604,65 @@ def test_a_multiplier_whose_width_and_height_differ_is_said_in_a_raster_font(siz
         assert bool(notes) is said, doc
         if said:
             assert "scales evenly" in notes[0].message and "height" in notes[0].message
+
+
+# --- style=bare: bold titles, no rule ------------------------------------------------------------------------------
+
+
+def test_bare_has_bold_titles_and_no_rule():
+    res = styled(BILL, "style=bare")
+    assert not dividers(res) and not codes(res)
+    title = next(r for r in res.rows if isinstance(r, TextRow))
+    assert all(c.bold for c in title.cells if c.ch.strip())
+    assert texts(res) == texts(build(BILL))  # the same text as plain, only the rule left out
+
+
+# --- a table takes the document's body font and size ---------------------------------------------------------------
+
+NFCE = "| ITEM | CODIGO | DESCRICAO | QTD | UN | VL.UNIT | VL.TOTAL |\n|---|---|---|--:|---|--:|--:|\n" \
+       "| 001 | 7896982104392 | OVOS | 2 | un | 7.99 | 15.98 |\n"  # fmt: skip
+TERMINUS_12 = "---\nfonts: {body: Terminus}\nsize: 12px\n---\nText.\n\n"
+
+
+def l108(res) -> list[str]:
+    return [n.message for n in res.notes if n.code == "L108"]
+
+
+def test_a_table_takes_the_body_font_and_size_of_the_document():
+    res = build(TERMINUS_12 + NFCE)
+    assert "L106" not in codes(res) and not texts(res)  # standing, drawn in Terminus 12px: 64 columns
+    assert l108(res)[0].startswith("column widths in Terminus 12px columns (the document's font and size): ITEM: 4")
+    assert l108(res)[0].endswith("(+6 gaps = 64 of 64)")
+    same = build(TERMINUS_12 + NFCE + "{font=body size=12px}\n")  # what had to be written under every table
+    assert res.image.tobytes() == same.image.tobytes()
+
+
+def test_its_own_font_or_size_wins():
+    res = build(TERMINUS_12 + NFCE + "{size=16px}\n")
+    assert "in Terminus 16px columns:" in l108(res)[0] and "document" not in l108(res)[0]
+    printer = build(TERMINUS_12 + BILL + "{font=native}\n")  # the printer font, natively
+    assert texts(printer) and l108(printer)[0].startswith("column widths: Item: ")
+
+
+def test_a_native_body_keeps_the_printer_font_and_a_px_size_draws_it_small():
+    assert texts(build("Text.\n\n" + BILL)) and not l108(build(BILL + "{.compact}\n"))[0].count("px")
+    assert texts(build("---\nsize: large\n---\n" + BILL))  # a printer-font size: the printer font
+    res = build("---\nsize: 12px\n---\n" + NFCE)
+    assert not texts(res) and "in Terminus 12px columns (the document's font and size)" in l108(res)[0]
+
+
+def test_a_raster_body_without_a_size_draws_the_table_at_the_documents_size():
+    res = build("---\nfonts: {body: Atkinson Hyperlegible}\n---\n" + BILL)
+    assert not texts(res) and "in Atkinson Hyperlegible " in l108(res)[0]
+
+
+@pytest.mark.parametrize("where", [
+    "> " + BILL.replace("\n", "\n> ").rstrip("> "),
+    "::: {.box}\n" + BILL + ":::\n",
+    ":::: {.columns}\n::: {.column}\n" + BILL + ":::\n::: {.column}\nSide\n:::\n::::\n",
+    BILL + "{chart=bar .with-table}\n",
+])  # fmt: skip
+def test_a_table_in_a_quote_a_box_columns_or_under_a_chart_takes_it_too(where):
+    res = build(TERMINUS_12 + where)
+    assert not [t for t in texts(res) if "Espresso" in t]  # drawn, not in the printer font
+    assert any("(the document's font and size)" in m for m in l108(res))

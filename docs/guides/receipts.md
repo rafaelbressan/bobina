@@ -41,6 +41,13 @@ after a row's closing pipe styles the row: [table-cells.md](table-cells.md)).
 | TOTAL | 93,50 | {.invert .bold}
 ```
 
+## A DANFE's items
+
+Bold titles without a rule: `{style=bare}`. A title line that does not follow the columns
+(`ITEM CODIGO DESCRICAO QTD. UN. VL.UNIT(R$) VL.TOTAL(R$)`) is no table feature: write it as a paragraph between
+two rules (`---`; never on the first line, where it opens the front matter), and the table under it with empty
+titles (`| | | |`).
+
 ## An NFC-e footer
 
 The QR code on the left, three lines beside it, in the middle of its height ([columns](layout-columns.md)):

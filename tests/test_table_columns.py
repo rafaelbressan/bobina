@@ -61,7 +61,7 @@ def test_a_column_with_a_width_keeps_it_and_the_auto_column_takes_the_rest():
     res = build("| Code {width=6ch} | Item |\n|---|---|\n| 12 | Rice |\n")
     title, row = lines(res)
     assert title.index("Item") == 7 and row.index("Rice") == 7  # 6 columns, then the space between columns
-    assert notes(res) == ["column widths: Code 6 · Item 25 (+1 gap = 32 of 32)"]
+    assert notes(res) == ["column widths: Code: 6 · Item: 25 (+1 gap = 32 of 32)"]
 
 
 def test_text_wraps_inside_a_given_width_and_a_long_word_is_cut_without_l101():
@@ -93,8 +93,8 @@ NFCE = (
 
 def test_when_it_does_not_fit_long_titles_wrap_before_the_body_text():
     res = build(NFCE, profile_name="mtp-ii-58")
-    assert notes(res) == ["column widths in Terminus 12px columns: ITEM 4 · CODIGO 13 · DESCRICAO 17 · QTD. 5 · "
-                          "UN. 4 · VL.UNIT(R$) 7 · VL.TOTAL(R$) 8 (+6 gaps = 64 of 64)"]  # fmt: skip
+    assert notes(res) == ["column widths in Terminus 12px columns: ITEM: 4 · CODIGO: 13 · DESCRICAO: 17 · QTD.: 5 · "
+                          "UN.: 4 · VL.UNIT(R$): 7 · VL.TOTAL(R$): 8 (+6 gaps = 64 of 64)"]  # fmt: skip
     shown = lines(res)
     assert shown[0].split()[-2:] == ["VL.UNIT", "VL.TOTAL"] and shown[1].split() == ["(R$)", "(R$)"]
     assert [ln.split()[2:5] for ln in shown[2:]] == [["OVOS", "BCO", "CARTELA"], ["LEITE", "ITAMBE", "MILK"],
@@ -118,7 +118,9 @@ def test_a_title_wraps_down_to_its_body_and_its_longest_word_never_cut_by_this()
 def test_titles_wrap_first_but_a_given_width_is_kept():
     doc = NFCE.replace("| CODIGO |", "| CODIGO {width=10ch} |").replace("| QTD. |", "| QTD. {width=6ch} |")
     said = notes(build(doc, profile_name="mtp-ii-58"))[0]
-    assert "CODIGO 10 · DESCRICAO 17 · QTD. 6 · UN. 4 · VL.UNIT(R$) 8 · VL.TOTAL(R$) 9 (+6 gaps = 64 of 64)" in said
+    assert (
+        "CODIGO: 10 · DESCRICAO: 17 · QTD.: 6 · UN.: 4 · VL.UNIT(R$): 8 · VL.TOTAL(R$): 9 (+6 gaps = 64 of 64)" in said
+    )
 
 
 def test_a_table_that_fits_keeps_its_titles_whole():
@@ -146,13 +148,13 @@ def test_a_title_wraps_before_a_parenthesis_after_a_letter_but_not_inside_a_numb
 def test_width_units(width, cols):
     res = build(f"| A {{width={width}}} | B |\n|---|---|\n| x | y |\n")
     a = 30 if cols is None else cols  # auto: the first column stretches to the paper edge
-    assert notes(res) == [f"column widths: A {a} · B {31 - a} (+1 gap = 32 of 32)"]
+    assert notes(res) == [f"column widths: A: {a} · B: {31 - a} (+1 gap = 32 of 32)"]
     assert not codes(res)
 
 
 def test_compact_still_keeps_the_auto_columns_narrow():
     res = build("| N {width=5ch} | Item |\n|---|---|\n| 1 | Rice |\n{.compact}\n")
-    assert notes(res) == ["column widths: N 5 · Item 4 (+1 gap = 10 of 32)"]
+    assert notes(res) == ["column widths: N: 5 · Item: 4 (+1 gap = 10 of 32)"]
 
 
 def test_a_table_of_given_widths_only_is_as_wide_as_they_are_and_can_be_placed():
@@ -163,7 +165,7 @@ def test_a_table_of_given_widths_only_is_as_wide_as_they_are_and_can_be_placed()
 def test_widths_wider_than_the_paper_shrink_in_proportion_and_auto_columns_keep_2():
     res = build("| A {width=20ch} | B {width=20ch} | C |\n|---|---|---|\n| a | b | c |\n")
     assert said(res, "L107") == ["column widths add up to 43 columns, the paper has 32: scaled down"]  # c needs 1
-    assert notes(res) == ["column widths: A 15 · B 14 · C 1 (+2 gaps = 32 of 32)"]
+    assert notes(res) == ["column widths: A: 15 · B: 14 · C: 1 (+2 gaps = 32 of 32)"]
     hint = next(n.suggestion for n in res.nudges if n.code == "L107")
     assert "up to 2 for each auto column" in hint and "font=Terminus size=16px" in hint
 
@@ -180,7 +182,7 @@ def test_a_turned_table_keeps_a_given_width_along_the_paper():
     table = "| N {width=4ch} | Item |\n|---|---|\n| 1 | Rice white long grain |\n{orientation=vertical}\n"
     res = build(table)
     assert lines(res) == ["N    Item", "1    Rice white long grain"]
-    assert notes(res) == ["turned table, column widths: N 4 · Item 21 (+1 gap = 26 along the paper)"]
+    assert notes(res) == ["turned table, column widths: N: 4 · Item: 21 (+1 gap = 26 along the paper)"]
     narrow = build(table.replace("4ch", "2ch").replace("| 1 |", "| 1234 |"))
     assert lines(narrow)[1:] == ["12 Rice white long grain", "34"]  # wraps inside it, the auto column does not
 
@@ -192,14 +194,14 @@ def test_widths_in_a_font_table_are_the_font_columns():
     res = build("| IT {width=3ch} | DESCRIPTION | TOTAL {width=6ch} |\n|---|---|--:|\n| 001 | RICE | 24,90 |\n"
                 "{font=Terminus size=16px}\n")  # fmt: skip
     assert notes(res) == [
-        "column widths in Terminus 16px columns: IT 3 · DESCRIPTION 37 · TOTAL 6 (+2 gaps = 48 of 48)"
+        "column widths in Terminus 16px columns: IT: 3 · DESCRIPTION: 37 · TOTAL: 6 (+2 gaps = 48 of 48)"
     ]
     assert not codes(res)
 
 
 def test_a_font_table_without_settings_says_its_widths_too():
     res = build("| A | B |\n|---|---|\n| x | y |\n{font=Terminus size=16px}\n")
-    assert notes(res) == ["column widths in Terminus 16px columns: A 46 · B 1 (+1 gap = 48 of 48)"]
+    assert notes(res) == ["column widths in Terminus 16px columns: A: 46 · B: 1 (+1 gap = 48 of 48)"]
 
 
 # --- prefix= and suffix= -------------------------------------------------------------------------------------------
@@ -215,7 +217,7 @@ def test_prefix_and_suffix_go_around_body_values_only():
 
 def test_the_width_counts_the_prefix():
     res = build('| A | P {prefix="R$ "} |\n|---|--:|\n| x | 9,00 |\n{.compact}\n')
-    assert notes(res) == ["column widths: A 1 · P 7 (+1 gap = 9 of 32)"]
+    assert notes(res) == ["column widths: A: 1 · P: 7 (+1 gap = 9 of 32)"]
 
 
 def test_prefix_takes_the_style_of_the_value():
@@ -258,7 +260,7 @@ def test_an_unreadable_width_is_said_and_the_column_is_auto(value):
     ]  # as object_width says it, with the column's units
     hint = next(n.suggestion for n in res.nudges if n.code == "M101")
     assert hint.startswith("auto, 7ch, 20mm, 30% (of the text room)")
-    assert notes(res) == ["column widths: A 30 · B 1 (+1 gap = 32 of 32)"]  # auto: as wide as the plain table
+    assert notes(res) == ["column widths: A: 30 · B: 1 (+1 gap = 32 of 32)"]  # auto: as wide as the plain table
 
 
 @pytest.mark.parametrize("value", ["9CH", "AUTO", "20MM"])
@@ -287,21 +289,48 @@ def test_l108_is_not_a_problem_of_the_print():
     assert [n.code for n in res.visible_nudges(check=True)] == ["L108"]
 
 
-def test_a_plain_table_says_nothing():
-    assert not notes(build("| A | B |\n|---|---|\n| x | y |\n"))
+def test_every_table_of_two_columns_or_more_says_its_widths_one_of_one_column_only_with_settings():
+    assert notes(build("| A | B |\n|---|---|\n| x | y |\n")) == ["column widths: A: 30 · B: 1 (+1 gap = 32 of 32)"]
+    assert not notes(build("| A |\n|---|\n| x |\n"))
+    assert notes(build("| A {width=5ch} |\n|---|\n| x |\n")) == ["column widths: A: 5 (+0 gaps = 5 of 32)"]
+
+
+def test_a_column_without_a_title_is_named_by_its_place():
+    res = build("| | {width=6ch} | |\n|---|---|--:|\n| Rice | 2 kg | 9,00 |\n")
+    assert notes(res) == ["column widths: col 1: 20 · col 2: 6 · col 3: 4 (+2 gaps = 32 of 32)"]
+
+
+# --- which column takes the spare room -----------------------------------------------------------------------------
+
+
+def test_a_span_that_needs_room_widens_the_text_column_not_the_last():
+    res = build("| COD | PRODUTO | QTD | TOTAL |\n|---|---|--:|--:|\n| 1 | Arroz | 2 | 10,00 |\n"
+                "| ABCDEFGHIJKLMNOPQRSTUVWXYZ {span=all} |\n")  # fmt: skip
+    assert lines(res)[:3] == ["COD PRODUTO            QTD TOTAL", "1   Arroz                2 10,00",
+                              "ABCDEFGHIJKLMNOPQRSTUVWXYZ"]  # fmt: skip
+    assert lines(res)[:2] == lines(
+        build("| COD | PRODUTO | QTD | TOTAL |\n|---|---|--:|--:|\n| 1 | Arroz | 2 | 10,00 |\n")
+    )
+
+
+def test_an_empty_auto_column_takes_no_spare_room_a_span_s_text_is_not_its_own():
+    res = build("| | {width=2ch} | {width=8ch} | {width=9ch} | |\n|---|---|---|---|--:|\n"
+                "| 1 ARROZ TIPO 1 5KG {span=all} |\n| | 2 | UN x | 5,00 | 10,00 |\n")  # fmt: skip
+    assert lines(res) == ["1 ARROZ TIPO 1 5KG", " 2  UN x     5,00          10,00"]
+    assert notes(res) == ["column widths: col 1: 0 · col 2: 2 · col 3: 8 · col 4: 9 · col 5: 9 (+4 gaps = 32 of 32)"]
 
 
 def test_check_says_the_widths_in_text(capsys):
     assert cli.main(["check", "| IT {width=3ch} | Item |\n|---|---|\n| 1 | Rice |\n"]) == cli.OK
     err = capsys.readouterr().err
-    assert "· note    [L108] line 1: column widths: IT 3 · Item 28 (+1 gap = 32 of 32)" in err
+    assert "· note    [L108] line 1: column widths: IT: 3 · Item: 28 (+1 gap = 32 of 32)" in err
 
 
 def test_check_says_the_widths_in_json(capsys):
     assert cli.main(["check", "--json", "| IT {width=3ch} | Item |\n|---|---|\n| 1 | Rice |\n"]) == cli.OK
     problems = json.loads(capsys.readouterr().out)["problems"]
     assert [(p["code"], p["severity"], p["line"]) for p in problems] == [("L108", "note", 1)]
-    assert problems[0]["message"] == "column widths: IT 3 · Item 28 (+1 gap = 32 of 32)"
+    assert problems[0]["message"] == "column widths: IT: 3 · Item: 28 (+1 gap = 32 of 32)"
 
 
 def test_print_does_not_say_the_widths(capsys, tmp_path):
@@ -318,7 +347,7 @@ def test_allow_silences_l108(capsys):
 def test_only_the_given_widths_shrink_and_each_auto_column_keeps_its_2():
     res = build("| A {width=30ch} | B {width=10ch} | C | D |\n|---|---|---|---|\n| a | b | cc | dd |\n")
     assert said(res, "L107") == ["column widths add up to 47 columns, the paper has 32: scaled down"]
-    assert notes(res) == ["column widths: A 19 · B 6 · C 2 · D 2 (+3 gaps = 32 of 32)"]
+    assert notes(res) == ["column widths: A: 19 · B: 6 · C: 2 · D: 2 (+3 gaps = 32 of 32)"]
 
 
 def test_check_says_each_distinct_set_of_widths_once_with_data(capsys, tmp_path):
@@ -328,7 +357,7 @@ def test_check_says_each_distinct_set_of_widths_once_with_data(capsys, tmp_path)
     assert cli.main(["check", str(doc), "--data", str(tmp_path / "rows.csv")]) == cli.OK
     err = capsys.readouterr().err
     assert err.count("[L108]") == 2  # Rice twice: once; the label whose auto column is wider: its own
-    assert "N 3 · Item 4 (+1 gap = 8 of 32)" in err and "N 3 · Item 24 (+1 gap = 28 of 32)" in err
+    assert "N: 3 · Item: 4 (+1 gap = 8 of 32)" in err and "N: 3 · Item: 24 (+1 gap = 28 of 32)" in err
 
 
 # --- review fixes ------------------------------------------------------------------------------------------------
@@ -337,14 +366,14 @@ def test_check_says_each_distinct_set_of_widths_once_with_data(capsys, tmp_path)
 def test_percentages_are_of_the_text_room_and_100_percent_fills_it_without_l107():
     res = build("| A {width=50%} | B {width=50%} |\n|---|---|\n| x | y |\n")
     assert "L107" not in codes(res)
-    assert notes(res) == ["column widths: A 16 · B 15 (+1 gap = 32 of 32)"]  # the text room, 31, filled
+    assert notes(res) == ["column widths: A: 16 · B: 15 (+1 gap = 32 of 32)"]  # the text room, 31, filled
     res = build("| A {width=25%} | B {width=75%} |\n|---|---|\n| x | y |\n{font=Terminus size=16px}\n")
-    assert "L107" not in codes(res) and notes(res)[0].endswith("A 12 · B 35 (+1 gap = 48 of 48)")
+    assert "L107" not in codes(res) and notes(res)[0].endswith("A: 12 · B: 35 (+1 gap = 48 of 48)")
 
 
 def test_half_and_third_are_shares_of_the_text_room_too():
     assert notes(build("| A {width=half} | B |\n|---|---|\n| x | y |\n")) == [
-        "column widths: A 15 · B 16 (+1 gap = 32 of 32)"
+        "column widths: A: 15 · B: 16 (+1 gap = 32 of 32)"
     ]
 
 
@@ -359,7 +388,7 @@ def test_a_table_with_widths_that_cannot_stand_turns_instead_of_running_past_the
     res = build(crowded())
     assert "L106" in codes(res) and "L107" not in codes(res)
     assert [r for r in res.rows if isinstance(r, BitmapRow) and r.kind == "table"]
-    assert notes(res)[0].startswith("turned table, column widths: F0 2 · F1 2")  # the widths along the paper
+    assert notes(res)[0].startswith("turned table, column widths: F0: 2 · F1: 2")  # the widths along the paper
 
 
 def test_forced_horizontal_never_prints_past_the_paper_and_says_why():
@@ -421,7 +450,7 @@ def test_shrink_never_exceeds_its_room():
 
 def test_l108_shows_icons_by_name():
     res = build("| :fragile: Box {width=8ch} | B |\n|---|---|\n| x | y |\n")
-    assert notes(res)[0].startswith("column widths: ◆ Box 8")  # as L101 shows a word, never the raw character
+    assert notes(res)[0].startswith("column widths: ◆ Box: 8")  # as L101 shows a word, never the raw character
 
 
 def test_chat_and_every_other_path_never_see_l108():
@@ -436,13 +465,13 @@ def test_chat_and_every_other_path_never_see_l108():
 def test_an_escaped_brace_at_the_end_of_a_cell_stays_text():
     res = build("| A \\{width=3ch} | B |\n|---|---|\n| x | 9 \\{prefix=x} |\n")
     assert lines(res)[0].startswith("A {width=3ch}") and lines(res)[1].endswith("9 {prefix=x}")
-    assert not codes(res) and not notes(res)
+    assert not codes(res) and notes(res) == ["column widths: A {width=3ch}: 19 · B: 12 (+1 gap = 32 of 32)"]
 
 
 def test_a_real_brace_a_title_cell_does_not_take_is_still_said():
     res = build("| A {.flip} | B \\| C {width=3ch} |\n|---|---|\n| x | y |\n")
     assert said(res, "M101") == [".flip at the end of a title cell does nothing"]
-    assert notes(res) == ["column widths: A 28 · B | C 3 (+1 gap = 32 of 32)"]  # an escaped pipe splits nothing
+    assert notes(res) == ["column widths: A: 28 · B | C: 3 (+1 gap = 32 of 32)"]  # an escaped pipe splits nothing
 
 
 # --- second review ---------------------------------------------------------------------------------------------
@@ -465,7 +494,7 @@ def test_list_markers_before_a_row_do_not_shift_the_cells():
         pad = " " * (len(marker) + 1)
         res = build(f"{marker} | A \\{{width=5ch}} | B {{width=4ch}} |\n{pad}|---|---|\n{pad}| x | y |\n")
         assert lines(res)[0].lstrip(" •1.").startswith("A {width=5ch}"), (marker, lines(res))
-        assert not codes(res) and " · B 4 (+1 gap = " in notes(res)[0], (marker, notes(res))
+        assert not codes(res) and " · B: 4 (+1 gap = " in notes(res)[0], (marker, notes(res))
 
 
 @pytest.mark.parametrize("profile", ["mtp-ii-58", "epson-tm-t20iii"])
@@ -507,7 +536,7 @@ def test_an_empty_auto_column_costs_nothing_when_squeezed():
     table = "| " + " | ".join(head) + " |\n|" + "---|" * 10 + "\n| " + " | ".join(["abc"] * 9 + [" "]) + " |\n"
     res = build(table + "{orientation=horizontal}\n")
     used = int(notes(res)[0].rsplit("= ", 1)[1].split(" of")[0])
-    assert used <= 32 and notes(res)[0].split(" · ")[-1].startswith("column 10 0")
+    assert used <= 32 and notes(res)[0].split(" · ")[-1].startswith("col 10: 0")
 
 
 def test_shrink_never_passes_its_room_even_below_one_each():

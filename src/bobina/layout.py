@@ -14,7 +14,7 @@ from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageOps
 
 from . import charts, icons, imaging, preview, rasterfont, scriptfonts, sources
 from .emulator import CHECKBOX, Emulator
-from .model import Attrs, Div, Divider, Document, Fence, Heading, ListBlock, Paragraph, Quote, Run, Table
+from .model import CELL_BREAK, Attrs, Div, Divider, Document, Fence, Heading, ListBlock, Paragraph, Quote, Run, Table
 from .model import Image as ImageBlock
 from .nudges import Nudges, SecurityError, not_a_value
 from .rows import BarcodeRow, BitmapRow, Boxed, Cell, Column, Columned, FeedRow, QRRow, RawRow, TextRow, columns
@@ -41,7 +41,8 @@ TURN_FREE_MM = 80  # … when the turned table is no longer than this, or than t
 TABLE_TEXT = ("bold", "italic", "underline")  # on a table's {…} line: every cell's text, titles too (they add up)
 TABLE_CLASSES = {"compact", "left", "center", "right", "flip", *TABLE_TEXT}  # what a table takes; the rest: M101
 TABLE_KEYS = {"align", "orientation", "width", "rotate", "id", "font", "size", "style", "leading"}
-TABLE_STYLES = ("plain", "receipt", "lines", "grid", "header-invert", "zebra")  # style= on a table; plain: the default
+# style= on a table; plain: the default
+TABLE_STYLES = ("plain", "receipt", "lines", "grid", "header-invert", "zebra", "bare")
 CELL_HINT = (
     "a cell prints in its table's font: **bold**, *italic*, ~~strike~~, .underline and .invert work in it; font= and "
     "size= go on the table's {…} line, for the whole table"
@@ -145,7 +146,22 @@ def _pieces(word: list[Cell]) -> list[list[Cell]]:
 
 def _longest(cells_list, measure=columns) -> int:
     """The widest piece of word in these cells: what a column keeps whole when it can."""
-    return max([0, *(measure(p) for c in cells_list for g in _groups(c) if g[0].ch != " " for p in _pieces(g))])
+    return max([0, *(measure(p) for c in cells_list for ln in _cell_lines(c) for g in _groups(ln) if g[0].ch != " "
+                     for p in _pieces(g))])  # fmt: skip
+
+
+BREAK = "\n"  # a table cell's line break (<br> in it): a Cell of its own, never printed
+
+
+def _cell_lines(cells: list[Cell]) -> list[list[Cell]]:
+    """A table cell's text in its lines, split at its breaks (<br>): one line when it has none."""
+    out: list[list[Cell]] = [[]]
+    for c in cells:
+        if c.ch == BREAK:
+            out.append([])
+        else:
+            out[-1].append(c)
+    return out
 
 
 def word_tokens(cells: list[Cell], pieces: bool = False) -> list[tuple[list[Cell], list[Cell]]]:
@@ -3760,10 +3776,12 @@ class Layout:
             room = (self.W - indent * self.p.cell[0]) * 64 // ink.scale
         cap = room - (ncol - 1) - (1 if style == "grid" else 0)  # grid: half a column each side for the border
         fixed = self.column_shares([self.column_units(w, ink, t.line) for w, _, _ in given], cap)
-        say = face is not None or stretched is not None or any(c.kv for c in t.columns)  # L108: settings, a size
+        # L108: every table of 2 columns or more, and one with settings or a size
+        say = ncol > 1 or face is not None or stretched is not None or any(c.kv for c in t.columns)
         wide = [max([0, *(ink.units([c]) for cell in col for c in cell if c.wide)]) for col in cols]
         hard = [max(w, 1 if n or f else 0) for w, n, f in zip(wide, natural, fixed, strict=True)]
         lay = _Lay(fixed, [max(h, min(2, n)) for h, n in zip(hard, natural, strict=True)], hard, room, say)
+        lay.doc_font = face is not None and "font" not in t.attrs.kv and "size" not in t.attrs.kv
         lay.head_slots = self.table_slots(t, t.heads, [1] * ncol, t.head_row, ncol)
         lay.slots = [self.table_slots(t, _at(t.cells, k, []), spans[k], _row(t, k), ncol) for k in range(len(body))]
         orientation = t.attrs.kv.get("orientation", "auto")
@@ -3870,12 +3888,15 @@ class Layout:
         """(family, px) when the table's {…} line gives font= or size=: it is drawn in that font at that size, as
         a raster paragraph is (rasterfont.px_for). size= alone keeps the body font; with the printer font it is
         Terminus (made for small sizes), or the printer font's own look (Spleen, cut for its height) at a whole
-        multiple of that height. None: the printer font, natively."""
+        multiple of that height. Neither: the document's body font and size when the front matter sets a raster body
+        font or a size in px or mm (table_doc_font), as {font=body size=…} under it. None: the printer font,
+        natively."""
         kv = t.attrs.kv
-        if "font" not in kv and "size" not in kv:
+        own = "font" in kv or "size" in kv
+        if not own and not self.table_doc_font():
             return None
         fam = self.family(kv.get("font") or self.fonts.get("body", "native"))
-        size = str(kv.get("size") or "")
+        size = str(kv.get("size") or ("" if own else self.size))
         if fam.lower() == "native" and (not size or self.stretch(size)):
             return None  # 1x2, 2x1: the printer font's own cells, stretched (_NativeInk)
         doc_px = rasterfont.px_for(self.size, self.p, 20)  # an unreadable size= falls back to the document's
@@ -3883,6 +3904,11 @@ class Layout:
         if fam.lower() == "native":
             fam = "Spleen" if px % self.p.cell[1] == 0 else "Terminus"
         return fam, px
+
+    def table_doc_font(self) -> bool:
+        """Whether a table without font= or size= of its own is drawn in the document's body font and size: the
+        front matter sets a raster body font (fonts: {body: …}) or a size in px or mm (size: 12px)."""
+        return self.family(self.fonts.get("body", "native")).lower() != "native" or bool(UNIT_RE.match(self.size))
 
     def table_columns(self, t: Table, ncol: int) -> list[tuple[str | None, str, str]]:
         """Each column's settings from the end of its title cell: (width, prefix, suffix), width None for auto. A
@@ -3951,13 +3977,14 @@ class Layout:
 
     def table_note(self, t: Table, head, widths: list[int], ink, lay: _Lay, style: str, turned: bool) -> None:
         """L108 (said only by bobina check): the width each column got and the spaces between them, in the ink's
-        columns, for a table with column settings or a font."""
+        columns, for a table of 2 columns or more, or with column settings or a font: each named by its title (a
+        <br> in it as a space), else by its place (col 2). A table in the document's font says so."""
         if not lay.say:
             return
         names = []
         for i, w in enumerate(widths):
-            title = "".join(icons.shown(c.ch) for c in head[i]).strip() if head and i < len(head) else ""
-            names.append(f"{title or f'column {i + 1}'} {w}")
+            title = "".join(icons.shown(c.ch) for c in head[i]) if head and i < len(head) else ""
+            names.append(f"{' '.join(title.replace(BREAK, ' ').split()) or f'col {i + 1}'}: {w}")
         gaps = len(widths) - 1
         border = 1 if style == "grid" else 0
         used = sum(widths) + gaps + border
@@ -3965,7 +3992,7 @@ class Layout:
         if ink.native:
             unit = "" if ink.wh == (1, 1) else f" in printer-font {ink.wh[0]}x{ink.wh[1]} columns"
         else:
-            unit = f" in {ink.fam} {ink.px}px columns"
+            unit = f" in {ink.fam} {ink.px}px columns" + (" (the document's font and size)" if lay.doc_font else "")
         total = f"{used} along the paper" if turned else f"{used} of {lay.room}"
         if not turned and _pairs(t, head, style, lay):
             self.n.add("L108", f"a table of pairs{unit or ' in printer-font columns'}: each row splits its {used} "
@@ -4001,12 +4028,20 @@ class Layout:
         if idle:
             self.n.add("M101", f"{' and '.join(idle)} on a span in a table cell {'does' if len(idle) == 1 else 'do'} "
                        "nothing", line, CELL_HINT)  # fmt: skip
-        cells = [c or Cell(" ") for c in self.cells_from_runs(runs, {"bold": bold})]
-        while cells and cells[0].ch.isspace():
-            cells.pop(0)
-        while cells and cells[-1].ch.isspace():
-            cells.pop()
-        return cells
+        lines: list[list[Cell]] = [[]]
+        for r in runs:  # a <br> (the parser's CELL_BREAK run) starts a line; a value's own newline is a space
+            if r.text == CELL_BREAK:
+                lines.append([])
+            else:
+                lines[-1] += [c or Cell(" ") for c in self.cells_from_runs([r], {"bold": bold})]
+        for ln in lines:
+            while ln and ln[0].ch.isspace():
+                ln.pop(0)
+            while ln and ln[-1].ch.isspace():
+                ln.pop()
+        while len(lines) > 1 and not lines[-1]:  # a <br> at the end of a cell adds no line (as in HTML)
+            lines.pop()
+        return [c for k, ln in enumerate(lines) for c in [*([Cell(BREAK)] if k else []), *ln]]
 
     def table_title_marks(self, t: Table, head, style: str) -> None:
         """What the title row's {…} or its cells' .invert and .shade cannot do, said (M101): a table whose titles
@@ -4039,7 +4074,7 @@ class Layout:
                 n = left
             for j in range(i + 1, i + n):
                 if row[j]:
-                    shown = "".join(icons.shown(c.ch) for c in row[j])[:20]
+                    shown = "".join(icons.shown(c.ch) for c in row[j]).replace(BREAK, " ")[:20]
                     self.n.add(
                         "M101", f"span={given} stops before '{shown}': that cell has text", at,
                         "leave the cells it covers empty, or out: a row may have fewer cells than the title",
@@ -4105,14 +4140,18 @@ class Layout:
         for i, w in zip(auto, sub, strict=True):
             widths[i] = w
         keep = [max(h, min(n, w)) for h, n, w in zip(lay.hard, natural, longest[0], strict=True)]
-        self.widen_for_spans(widths, body, lay, ink, max(0, cap - sum(widths)), keep)
-        if auto and not t.attrs.has("compact") and sum(widths) < cap:  # stretch to the paper's edge: the spare
-            # room goes to the widest auto column of text (ties: the first; none: the widest auto column): an
-            # item's description, a total's label. Text: left-aligned, with a letter in a body cell (a column of
-            # codes or numbers is not text, even left-aligned)
-            text = [i for i in auto if _at(t.aligns, i, "left") == "left"
-                    and any(c.ch.isalpha() for r in body if i < len(r) for c in r[i])] or auto  # fmt: skip
-            widths[max(text, key=lambda i: natural[i])] += cap - sum(widths)
+        # the column that takes the spare room: the widest auto column of text (ties: the first; none: the widest
+        # auto column with any text of its own, an empty one needing nothing): an item's description, a total's
+        # label. Text: left-aligned, with a letter in a body cell of its own (a column of codes or numbers is not
+        # text, even left-aligned; a span's text is no column's own). A span that needs room widens it too, when
+        # it covers it: a span never moves the spare room elsewhere
+        own = [{s.first for s in slots if s.alone} for slots in lay.slots]
+        text = [i for i in auto if _at(t.aligns, i, "left") == "left"
+                and any(c.ch.isalpha() for k, r in enumerate(body) if i in own[k] for c in r[i])]  # fmt: skip
+        stretch = max(text or [i for i in auto if natural[i]] or auto, key=lambda i: natural[i]) if auto else None
+        self.widen_for_spans(widths, body, lay, ink, max(0, cap - sum(widths)), keep, stretch)
+        if stretch is not None and not t.attrs.has("compact") and sum(widths) < cap:  # to the paper's edge
+            widths[stretch] += cap - sum(widths)
         free = max(0, cap - sum(widths))  # a .compact table is narrower than the paper: .center and .right place
         place = next((a for a in ("right", "center") if t.attrs.has(a)), t.attrs.kv.get("align"))  # a cut one: none
         shift = {"center": free // 2, "right": free}.get(place, 0) if t.attrs.has("compact") or not auto else 0
@@ -4137,9 +4176,11 @@ class Layout:
         return [self.table_row(p, geo, indent, shift, maps) for p in pieces]
 
     @staticmethod
-    def widen_for_spans(widths: list[int], body, lay: _Lay, ink, free: int | None, keep=None) -> None:
-        """After the columns are sized: a spanning cell that does not fit the columns it covers widens the last of
-        them not given a width (all given one: it wraps in them, as asked). Standing, it needs its longest word: the
+    def widen_for_spans(widths: list[int], body, lay: _Lay, ink, free: int | None, keep=None,
+                        prefer: int | None = None) -> None:  # fmt: skip
+        """After the columns are sized: a spanning cell that does not fit the columns it covers widens `prefer` (the
+        column that takes the spare room) when it covers it, else the last of them not given a width (all given
+        one: it wraps in them, as asked). Standing, it needs its longest word: the
         free room first, then what the other auto columns have beyond `keep` (their longest word, or what an earlier
         span widened them to), never past the paper. When even that cannot keep the word whole, nothing changes and
         the word is cut (L101). Turned (free None) it needs its whole text: the length is free. A span that fits
@@ -4165,7 +4206,7 @@ class Layout:
                         give = min(left, max(0, widths[j] - keep[j]))
                         widths[j] -= give
                         left -= give
-                widths[autos[-1]] += need
+                widths[prefer if prefer in autos else autos[-1]] += need
                 for i in s.cols:  # a later span never takes back what this one needs
                     keep[i] = max(keep[i], widths[i])
 
@@ -4221,7 +4262,7 @@ class Layout:
         longer than its column is cut and said (L101), but not in columns given a width: that is what was asked."""
 
         def split_in(cell: list[Cell]):
-            around = "".join(c.ch for c in cell)
+            around = "".join(c.ch for c in cell).replace(BREAK, " ")
 
             def split(word, at):
                 self.said_cut("".join(c.ch for c in word), f"{at // ink.scale} columns in a table", t.line,
@@ -4235,15 +4276,19 @@ class Layout:
 
         slots = slots or [_Slot(i, i, _at(t.aligns, i, "left")) for i in range(len(widths))]
         wrapped = [
-            wrap_words(
-                word_tokens(_at(cells_row, s.first, []), pieces=True),
-                _span(widths, s) * ink.scale,
-                0,
-                quiet
-                if lay and (lay.quiet or all(lay.fixed[i] is not None for i in s.cols))
-                else split_in(_at(cells_row, s.first, [])),
-                ink.measure,
-            )  # fmt: skip
+            [
+                out
+                for ln in _cell_lines(_at(cells_row, s.first, []))
+                for out in wrap_words(  # each line of a <br>
+                    word_tokens(ln, pieces=True),
+                    _span(widths, s) * ink.scale,
+                    0,
+                    quiet
+                    if lay and (lay.quiet or all(lay.fixed[i] is not None for i in s.cols))
+                    else split_in(_at(cells_row, s.first, [])),
+                    ink.measure,
+                )
+            ]  # fmt: skip
             for s in slots
         ]
         return [_TLine([], [w[k] if k < len(w) else [] for w in wrapped], slots, row or Attrs())
@@ -4254,13 +4299,16 @@ class Layout:
         """A row of a table of pairs (_pairs): the left and the right cell on one line when both fit with a column
         of space between them, the right one as wide as its text and the left taking the rest; else each on lines
         of their own across the table, the left first, then the right (aligned as its column), the right on the
-        left's last line when it fits there. A span is one cell across both columns, as in any table."""
+        left's last line when it fits there (a <br> in either: the right's first line on the left's last). A span is
+        one cell across both columns, as in any table."""
         slots = slots or [_Slot(i, i, _at(t.aligns, i, "left")) for i in range(len(widths))]
         if len(slots) != 2:
             return self.table_wrap(t, cells_row, widths, ink, lay, slots, row)
         left, right = (_at(cells_row, i, []) for i in range(2))
         total = sum(widths) + 1
-        if left and right and ink.measure(left) + ink.measure([Cell(" ")]) + ink.measure(right) <= lay.pair_room:
+        broken = any(c.ch == BREAK for c in [*left, *right])  # a <br>: lines of their own
+        one = ink.measure(left) + ink.measure([Cell(" ")]) + ink.measure(right) <= lay.pair_room
+        if left and right and not broken and one:
             mine = [total - 1 - ink.units(right), ink.units(right)]  # the right cell ends at the table's edge
             return [_TLine([], [left, right], slots, row or Attrs(), widths=mine, hug=True)]  # measured: no wrapping
         out, wrapped = [], []
@@ -4270,12 +4318,13 @@ class Layout:
                 ln.hug = True
             wrapped.append(lines)
         (lefts, rights), space = wrapped, ink.measure([Cell(" ")])
-        if len(lefts) > 1 and len(rights) == 1:  # the left wraps: the right on its last line when it fits there
-            last = lefts[-1].segs[0]
-            if ink.measure(last) + space + ink.measure(right) <= lay.pair_room:
-                mine = [total - 1 - ink.units(right), ink.units(right)]
-                lefts[-1:] = [_TLine([], [last, right], slots, row or Attrs(), widths=mine, hug=True)]
-                rights = []
+        # the left wraps (or a <br> breaks either): the right's first line on the left's last when it fits there
+        if lefts and rights and (len(lefts) > 1 and len(rights) == 1 or broken):
+            last, first = lefts[-1].segs[0], rights[0].segs[0]
+            if ink.measure(last) + space + ink.measure(first) <= lay.pair_room:
+                mine = [total - 1 - ink.units(first), ink.units(first)]
+                lefts[-1:] = [_TLine([], [last, first], slots, row or Attrs(), widths=mine, hug=True)]
+                rights = rights[1:]
         out = lefts + rights
         if not out:  # no text in either cell: a blank line, its marks around nothing
             out = self.table_wrap(t, cells_row, widths, ink, lay, slots, row)
@@ -4344,8 +4393,8 @@ class Layout:
             top = [("rule", "dashed", 3), *row(head), ("rule", "dashed", 3)]
         elif head and style == "header-invert":
             top = [("image", self.table_band(head, geo), head, "band")]
-        elif head:
-            top = [*row(head), ("rule", "solid", 3)]
+        elif head:  # bare: the bold titles alone
+            top = [*row(head), *([] if style == "bare" else [("rule", "solid", 3)])]
         groups = [row(g, style == "zebra" and k % 2 == 1) for k, g in enumerate(body)]
         return top, groups, [("rule", "dotted", 2)] if style == "lines" else [], []
 
@@ -4939,6 +4988,7 @@ class _Lay:
     slots: list[list[_Slot]] = field(default_factory=list)  # each body row's
     quiet: bool = False  # a squeezed or cut table: L107 says it, its cut words are not said one by one (L101)
     pair_room: int = 0  # a table of pairs (_pairs): its width in the ink's measure; each row splits it by its text
+    doc_font: bool = False  # drawn in the document's body font and size (Layout.table_font), not its own
 
 
 def _shrink(widths: list[int], cap: int, floors: list[int] | None = None) -> list[int]:
@@ -5054,7 +5104,8 @@ class _NativeInk:
     measure = staticmethod(columns)
 
     def units(self, cells: list[Cell]) -> int:
-        return columns(cells)
+        """A cell's width: its longest line's (a <br> breaks it)."""
+        return max(columns(ln) for ln in _cell_lines(cells))
 
     def dots(self, n: int) -> int:
         return n * self.unit
@@ -5129,7 +5180,8 @@ class _FontInk:
         return sum(self.adv(c) for c in cells)
 
     def units(self, cells: list[Cell]) -> int:
-        return -(-self.measure(cells) // self.scale)
+        """A cell's width in columns of the font's "0": its longest line's (a <br> breaks it)."""
+        return max(-(-self.measure(ln) // self.scale) for ln in _cell_lines(cells))
 
     def dots(self, n: int) -> int:
         return round(n * self.scale / 64)

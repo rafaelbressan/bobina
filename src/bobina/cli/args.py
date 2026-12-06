@@ -39,7 +39,7 @@ TEXT
   a line with only {.compact} applies to the block above (e.g. a table)
   - item · 1. item · - [ ] todo · - [x] done (struck; tasks: {done: check|plain})
   | table |  (stretches to the paper; {.compact} narrow; {orientation=vertical} turned)    > quote
-    on the line under it, all in one {…}: style=plain|receipt|lines|grid|header-invert|zebra
+    on the line under it, all in one {…}: style=plain|receipt|lines|grid|header-invert|zebra|bare
     font=Terminus size=16px (drawn in that font: ~48 columns on 58 mm); empty titles | | |: no title row
     a column: | Price {width=9ch prefix="R$ " suffix=" un"} | at the end of its title cell (bobina help table)
     a cell: | 9,00 {.bold .invert .shade .right} | | | Discount {span=all} |; a row: | TOTAL | 9,00 | {.invert}
