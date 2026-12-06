@@ -77,14 +77,13 @@ Pandoc syntax: `.class`, `key=value`, `key="quoted value"`. They go:
 - on a line of their own: it applies to the **block above** (tables, images, objects): a table followed by `{.compact}` (blank line or not)
 - on a divider: `--- {.dashed thickness=2}`
 
-`Table 4 {.center}` / `Waiter: Ana {.right}` / `Thanks`: centred, right, left.
-
 | Class | Effect |
 |---|---|
-| `.left` `.center` `.right` `.justify` | alignment (justify spreads spaces on the character grid, or pixels in raster) |
+| `.left` `.center` `.right` `.justify` | alignment (justify spreads the spaces) |
 | `.bold` `.italic` `.underline` `.strike` | style for the whole block or span |
-| `.invert` | on a block: a **continuous** white-on-black band (raster); on a span: inverted words (native); on a box: all black. Small: bold ([`F206`](guides/white-text.md) ⚠ not tested on paper) |
-| `.flip` | upside down (native `ESC {`, rows sent in reverse order; raster when a row is not native) |
+| `.invert` | a block: a **continuous** white-on-black band (raster); a span: inverted words (native); a box: all black. Small: bold ([`F206`](guides/white-text.md) ⚠ not tested on paper) |
+| `.flip` | upside down (native `ESC {`; raster when a row is not native) |
+| `.shade` | a block or span: grey text ([guide](guides/grey-text.md) ⚠ not tested on paper); a box or cell: grey behind |
 | `.mono` | monospace (the printer font already is) |
 | `.compact` | tables: do not stretch |
 | `.solid .dashed .dotted .double .wavy .cut` | divider style (`.cut` adds scissors: a place to tear) |
@@ -98,10 +97,10 @@ Pandoc syntax: `.class`, `key=value`, `key="quoted value"`. They go:
 | `render=raster\|native` | force how a block is printed (text blocks and QR codes) | ✓ |
 | `thickness=` | divider stroke in dots (minimum 2, nudge `B101`) | ✓ |
 | `leading=` | space between lines (tables too): `leading=18` dots, `18px` or `2mm`. Printer font: line height + N (`ESC 3`) | ✓ |
-| `tracking=` | extra space after each character, in dots (≤ 32). Printer font: `ESC SP n`, ×2 at 2× width (not on the MTP-II: `native.tracking_unscaled_at`) | ✓ |
+| `tracking=` | extra space after each character, in dots (≤ 32). Printer font: `ESC SP n`, ×2 at 2× width (not on every printer) | ✓ |
 | `indent=` | left indent: `indent=4` columns, or `indent=3mm` / `24px`; wrapped lines stay aligned | ✓ |
 
-Unknown classes or keys, and those a block does not take (`leading=` on a table), give `M101`: ignored.
+Unknown classes or keys, or ones a block does not take, give `M101`: ignored.
 
 ## 4. Fonts ✓
 
@@ -465,6 +464,7 @@ Nudges:
 | `F204` | warning | inverted raster text too thin or small |
 | `F205` | warning | font size out of range (6 to 400 px), clamped |
 | `F206` | note | small white-on-black text printed bold: ink fills thin white strokes |
+| `F207` | note | small grey text may fade: half its dots are left out |
 | `F301` | note | glyph not in the printer font: line printed as an image |
 | `F302` | warning | glyph missing in every available font |
 | `F303` | note | size not supported natively, nearest native size used |

@@ -43,10 +43,10 @@ Receipt 276712 · Series 4
 ## How much fits
 
 Across the paper there are 32 letters of the printer font on 58 mm and 48 on 80 mm; columns take whole letters.
-Two columns on 58 mm with one letter between them share 31: 16 and 15 (the first gets the odd letter).
+Two columns on 58 mm with one letter between them share 31: 16 and 15.
 
-With `wrap=nowrap` nothing moves: text wraps inside its column, QR codes and images shrink to fit it. A QR code
-squeezed below the size a phone reads still prints, with `Q101` (it may not scan).
+With `wrap=nowrap` nothing moves: text wraps inside its column, QR codes and images shrink to fit it (`Q101` when
+a QR code gets too small to scan).
 
 With `wrap=wrap` a column **does not fit** when the widths ask for more letters than the line has, or when its
 content needs more than it gets: its longest word, a QR code at the smallest size that scans, a table's narrowest
@@ -73,10 +73,16 @@ and as tall as the paper is wide, printed turned like a [turned table](tables.md
 right. The widths share the length; content too tall for the label goes on in another label, never cut
 (`L110`, `L112`). Example, settings and rules: [layout-columns-turned.md](layout-columns-turned.md).
 
+## Text up the margin
+
+A column of text turned `rotate=270` (or `90`) runs along the tallest column beside it, like a card slip's margin
+line. Longer text wraps into more turned lines and widens an auto column (a fixed `width=`: `L104`). Example:
+[grey-text.md](grey-text.md).
+
 ## On paper
 
-- A row of columns prints as one image, the text in it in the printer font's look. Tested on paper (MTP-II,
-  18/11): a QR beside two lines at its middle, as the preview; the QR scanned.
+- A row of columns prints as one image, the text in it in the printer font's look (tested on paper, MTP-II 18/11:
+  as the preview, the QR scanned).
 - Columns are never wider than their room: the paper, or what a quote, a list item or a box leaves.
 - `bobina view FILE` draws the columns side by side, where they are on the paper.
 
@@ -90,5 +96,4 @@ bobina prints anyway and says what to fix (`bobina check FILE` shows the list wi
 | `M101` | text outside every column | `the text is inside :::: {.columns} but outside any column` |
 | `M101` | widths too wide, `wrap=nowrap` | `the columns' widths ask for 41 of the 32 letters: each narrowed to 16 + 15` |
 | `L110` | `wrap=wrap` moved a column | `column 2 does not fit beside column 1 (the widths ask for 41 of the 32 letters)` |
-| `Q101` | a squeezed QR code | `QR module 2 in raster mode: it may not scan` |
 | `L111` | no letter left for them (deep in boxes, quotes, lists) | `no room for columns here: what they hold prints one under the other` |

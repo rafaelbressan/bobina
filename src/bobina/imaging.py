@@ -282,6 +282,31 @@ def shade(im: Image.Image, box: tuple[int, int, int, int]) -> Image.Image:
     return out.convert("1", dither=Image.NONE) if im.mode == "1" else out
 
 
+# Grey text (.shade on text): the glyphs' black kept on a chessboard of GREY_DOT-dot squares, half their dots (an
+# ordered dither at 50%). Not the light grey behind table text (12.5%, made to stay off the letters): on strokes of
+# 2-3 dots it would leave almost nothing. Never a 1-dot chessboard: it smears into black on the MTP-II. Below
+# GREY_TEXT_MIN_PX the strokes are 1-2 dots and half of them may vanish on paper (F207).
+GREY_DOT, GREY_TEXT_MIN_PX = 2, 16
+
+
+def grey_ink(im: Image.Image, x0: int = 0, y0: int = 0) -> Image.Image:
+    """A glyph drawn grey (mode L, black on white; its ink: below 128): its ink kept on the chessboard, the rest
+    paper. (x0, y0): where the picture's corner falls on its line, so glyphs side by side share one chessboard."""
+    g = im.convert("L")
+    step = 2 * GREY_DOT
+    tile = Image.new("L", (step, step), 255)
+    ImageDraw.Draw(tile).rectangle((0, 0, GREY_DOT - 1, GREY_DOT - 1), fill=0)
+    ImageDraw.Draw(tile).rectangle((GREY_DOT, GREY_DOT, step - 1, step - 1), fill=0)
+    board = Image.new("L", (g.width + step, g.height + step), 255)
+    for y in range(0, board.height, step):
+        for x in range(0, board.width, step):
+            board.paste(tile, (x, y))
+    dx, dy = x0 % step, y0 % step
+    board = board.crop((dx, dy, dx + g.width, dy + g.height))  # 0 where the chessboard keeps ink
+    ink = g.point(lambda v: 0 if v < 128 else 255)
+    return ImageChops.lighter(ink, board)
+
+
 def thicken_down(im: Image.Image, ink: int = 0) -> Image.Image:
     """A glyph's ink grown one dot down (mode L; ink 0: black on white, 255: white on black): the printer font's
     1-dot horizontal strokes (a hyphen, the bar of a T) become 2 dots, as at 2x. White on black they closed up at

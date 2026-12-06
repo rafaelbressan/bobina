@@ -71,6 +71,12 @@ FEATURES = {
         "tested_on_paper": False,
         "evidence": "",
     },
+    "grey-text": {
+        "title": "grey text (.shade on a paragraph, a ```text block or [words]{.shade}): half its dots, a chessboard",
+        "where": "text with .shade (the pattern: GREY_DOT in imaging.py; docs/guides/grey-text.md)",
+        "tested_on_paper": False,
+        "evidence": "",
+    },
     "charts": {
         "title": "charts drawn from a table (chart=line, bar, area, sparkline)",
         "where": "tables with chart= (docs/guides/charts.md)",

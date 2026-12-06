@@ -227,6 +227,7 @@ class Tok:
     icon: str = ""  # an icon (:fragile:) drawn as a square the height of the letters, not a glyph of the font
     heavy: bool = False  # white on black below the size the paper holds (layout.whiten): bold, and a synthetic bold
     # (no bold file: the printer font's look) a dot taller too
+    shade: bool = False  # grey text (.shade): its ink on a chessboard (imaging.grey_ink)
 
     @property
     def font(self):
@@ -308,6 +309,8 @@ def draw_tok(t: Tok, ascent: int, line_h: int, line_px: int = 0) -> Image.Image:
         d = ImageDraw.Draw(im)
         y = ascent - int(t.px * 0.3)
         d.rectangle((0, y, w - 1, y + th - 1), fill=ink)
+    if t.shade:  # grey text: its letters and lines on the chessboard (inverted: its black box)
+        im = imaging.grey_ink(im)
     return im
 
 

@@ -209,6 +209,7 @@ from this list.
 | `F204` | warning | inverted raster text too thin or small | R2-12 |
 | `F205` | warning | font size out of range (6 to 400 px), clamped |  |
 | `F206` | note | small white-on-black text printed bold: ink fills thin white strokes |  |
+| `F207` | note | small grey text may fade: half its dots are left out |  |
 
 ### Layout and size
 

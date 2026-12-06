@@ -83,10 +83,11 @@ class Emulator:
             d.line((x0 + 3, y0 + 3, x0 + 12, y0 + 12), fill=0, width=2)
             d.line((x0 + 12, y0 + 3, x0 + 3, y0 + 12), fill=0, width=2)
 
-    def line_image(self, cells: list[Cell], tracking: int = 0, drawn: bool = False) -> Image.Image:
+    def line_image(self, cells: list[Cell], tracking: int = 0, drawn: bool = False, grey: bool = True) -> Image.Image:
         """1x row of cells -> mode 'L' image (cells*12 x 24, plus `tracking` dots after each cell). drawn: printed
         as this image, so a heavy cell (white on black, small) is drawn a dot taller too; a native row's heavy cell
-        is the printer's ESC E, as any bold."""
+        is the printer's ESC E, as any bold. grey: grey cells (.shade) drawn grey here; False: by the caller, once
+        scaled (_greyed), so the chessboard keeps its dots at 2x."""
         widths = [self.cw * (2 if c.wide else 1) for c in cells]
         heavy = drawn and any(c.heavy for c in cells)  # a descender in the cell's last row grows into the gap below
         im = Image.new("L", (max(1, sum(widths) + tracking * len(cells)), self.ch + heavy), 255)
@@ -118,18 +119,20 @@ class Emulator:
                 y = self.ch // 2 + 1
                 ImageDraw.Draw(im).rectangle((x, y, x + w - 1, y + 1), fill=0)
             x += w + tracking
-        return im
+        return _greyed(im, cells, self.lefts(cells, 1, tracking, False), widths) if grey else im
 
     def _gapped(self, cells: list[Cell], tracking: int, sw: int, sh: int, drawn: bool = False) -> Image.Image:
         """Glyphs scaled by GS !, then `tracking` dots after each one, as they are (Profile.tracking_gap)."""
-        glyphs = self.line_image(cells, 0, drawn)
+        glyphs = self.line_image(cells, 0, drawn, grey=False)
         glyphs = glyphs.resize((glyphs.width * sw, glyphs.height * sh), Image.NEAREST)
         widths = [self.cw * (2 if c.wide else 1) * sw for c in cells]
         im = Image.new("L", (max(1, sum(widths) + tracking * len(cells)), glyphs.height), 255)
         src = 0
-        for x, w in zip(self.lefts(cells, sw, tracking, True), widths, strict=True):
+        lefts = self.lefts(cells, sw, tracking, True)
+        for x, w in zip(lefts, widths, strict=True):
             im.paste(glyphs.crop((src, 0, src + w, glyphs.height)), (x, 0))
             src += w
+        im = _greyed(im, cells, lefts, widths)
         return im
 
     def lefts(self, cells: list[Cell], k: int, tracking: int, gapped: bool) -> list[int]:
@@ -176,9 +179,11 @@ class Emulator:
         if gap != tracking * sw:  # the printer does not scale ESC SP at this width (MTP-II at 2x)
             li = self._gapped(cells, gap, sw, sh, drawn)
         else:
-            li = self.line_image(cells, tracking, drawn)
+            li = self.line_image(cells, tracking, drawn, grey=(sw, sh) == (1, 1))
             if (sw, sh) != (1, 1):
                 li = li.resize((li.width * sw, li.height * sh), Image.NEAREST)
+                widths = [self.cw * (2 if c.wide else 1) * sw for c in cells]
+                li = _greyed(li, cells, self.lefts(cells, sw, tracking, False), widths)
         if sw == sh > 1:
             li = self._sharp_icons(li, cells, sw, tracking, gap)
         return li
@@ -191,7 +196,7 @@ class Emulator:
         gapped = gap != tracking * k
         for left, c in zip(self.lefts(cells, k, gap if gapped else tracking, gapped), cells, strict=True):
             name = icons.name_of(c.ch)
-            if name and not (c.invert or c.underline or c.strike or c.italic):
+            if name and not (c.invert or c.underline or c.strike or c.italic or c.shade):
                 li.paste(_icon_cell(name, self.cw * (2 if c.wide else 1) * k, self.ch * k), (left, 0))
         return li
 
@@ -202,6 +207,16 @@ def _icon_cell(name: str, w: int, h: int) -> Image.Image:
     cell = Image.new("L", (w, h), 255)
     cell.paste(icons.load(name, s).convert("L"), ((w - s) // 2, (h - s) // 2))
     return cell
+
+
+def _greyed(im: Image.Image, cells: list[Cell], lefts: list[int], widths: list[int]) -> Image.Image:
+    """The grey cells (.shade) of a drawn line, `lefts` and `widths` dots, on one chessboard (imaging.grey_ink): the
+    glyph and its underline or strike; an inverted one, its black box."""
+    for c, x, w in zip(cells, lefts, widths, strict=True):
+        if c.shade:
+            box = (x, 0, min(im.width, x + w), im.height)
+            im.paste(imaging.grey_ink(im.crop(box), x), box[:2])
+    return im
 
 
 def _darker(a: Image.Image, b: Image.Image) -> Image.Image:

@@ -41,6 +41,7 @@ KNOWN_CLASSES = {
     "left",
     "justify",
     "invert",
+    "shade",  # text: grey; a box, a table cell or row: grey behind the text (layout.block says where it does nothing)
     "bold",
     "italic",
     "underline",
@@ -350,6 +351,7 @@ def inline_runs(node, base: Run | None = None) -> list[Run]:
                         strike=st.strike or a.has("strike"),
                         underline=st.underline or a.has("underline"),
                         invert=st.invert or a.has("invert"),
+                        shade=st.shade or a.has("shade"),
                         mono=st.mono or a.has("mono"),
                         font=a.kv.get("font", st.font),
                         size=a.kv.get("size", st.size),
@@ -569,6 +571,7 @@ class _Splice:
                 continue
             out.append(replace(r, bold=r.bold or st.bold, italic=r.italic or st.italic, strike=r.strike or st.strike,
                                underline=r.underline or st.underline, invert=r.invert or st.invert,
+                               shade=r.shade or st.shade,
                                mono=r.mono or st.mono, font=st.font, size=st.size))  # fmt: skip
         return out
 
