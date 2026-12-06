@@ -124,6 +124,7 @@ def width(rows, profile) -> int:
     """The view's columns: the paper's, or more when a table or text drawn in a smaller font needs more character
     columns than the paper has (BitmapRow.wide_view): the frame grows to its widest line, so every letter shows."""
     wide = [tr.columns() for r in rows if isinstance(r, BitmapRow) and r.wide_view for tr in r.text_rows or []]
+    wide += [r.grid for r in rows if isinstance(r, BitmapRow)]  # text in a smaller font: the paper on its grid
     wide += [r.box.left + 2 + _box_view(r.box, profile)[2] for r in rows if isinstance(r, BitmapRow) and r.box]
     wide += [_columns_view(r.columns, profile)[1] for r in rows if isinstance(r, BitmapRow) and r.columns]
     return max([profile.columns, *wide])
@@ -155,6 +156,7 @@ def lines(rows, profile, color: bool = False, max_feed_lines: int = 1, frame: in
     inverted box, already reversed (_sgr)."""
     cols = profile.columns
     frame = frame or width(rows, profile)
+    paper = max([cols, *(r.grid for r in rows if isinstance(r, BitmapRow))])  # the paper on the finest text's grid
     more = " " * (frame - cols)  # past the paper's columns, in a frame widened for a table in a smaller font
     em = None
     out: list[str] = []
@@ -183,7 +185,7 @@ def lines(rows, profile, color: bool = False, max_feed_lines: int = 1, frame: in
                 out += [ln + more for ln in text_lines(standing, cols, color, dark)]
         elif isinstance(r, BitmapRow) and r.text_rows:
             trs = r.text_rows if r.wide_view else [fit(tr, frame) for tr in r.text_rows]  # wide_view: never cut
-            room = max([cols, *(tr.width() for tr in trs)])  # a smaller font's paper line: wider
+            room = max([paper, *(tr.width() for tr in trs)])  # the paper on the grid of the smallest text
             for tr in trs:
                 ls = [ln + " " * (frame - room) for ln in text_lines(tr, room, color, dark)]
                 out += [f"{FLIP[dark]}{ln}{BASE[dark]}" if color and r.kind == "band" else ln for ln in ls]
@@ -197,8 +199,11 @@ def lines(rows, profile, color: bool = False, max_feed_lines: int = 1, frame: in
             em = em or Emulator(profile)
             im = preview.row_image(r, profile, em)
             if im is not None:
+                rule = getattr(r, "kind", "") == "divider"
+                if rule and paper > cols:  # a rule across the paper: as wide as the text's grid
+                    im = im.resize((paper * profile.cell[0], im.height), Image.NEAREST)
                 ls = braille(im, profile.cell)
-                if getattr(r, "kind", "") == "divider" and not "".join(ls).strip():  # a dotted rule: dots too small
+                if rule and not "".join(ls).strip():  # a dotted rule: dots too small
                     ls = braille(im, profile.cell, specks=True)
                 ls = [ln.ljust(frame) for ln in ls]
                 out += _kept(ls, r.keep, profile.cell) if color and dark and getattr(r, "keep", ()) else ls
@@ -234,6 +239,7 @@ def _kept(lines: list[str], rects, cell) -> list[str]:
 FRAMES = {"solid": "─│┌┐└┘", "dashed": "╌╎┌┐└┘", "dotted": "┈┊┌┐└┘", "double": "═║╔╗╚╝"}  # a ::: box's line
 DARK_FRAME = "━┃┏┓┗┛"  # a ::: {.box .invert}: black to its edges (in colour, reversed too)
 CORNER_MARKS = {"chamfer": "╱╲╲╱", "round": "╭╮╰╯", "pill": "╭╮╰╯"}  # corner=: ┌┐└┘ cut or rounded (not .double)
+RULE_MARKS = {"solid": "│", "dashed": "╎", "dotted": "┊"}  # rule= between columns
 FLIP = {False: "\x1b[7m", True: "\x1b[27m"}  # reversed, or plain again inside a reversed area
 BASE = {False: "\x1b[0m", True: "\x1b[0;7m"}  # a reset, outside or inside a reversed area
 
@@ -262,6 +268,8 @@ def box_lines(b, profile, color: bool = False, dark: bool = False) -> list[str]:
     left = (b.cols - 2 - sub.columns) // 2  # a thick frame takes two letters each side: the content in the middle
     lead = b.lead + " " * (b.left - len(b.lead))
     title = f" {b.title} " if b.title else ""
+    while len(title) > 3 and sum(2 if is_wide(c) else 1 for c in title) > room:  # a title in a smaller font than the
+        title = title[:-3].rstrip() + "… "  # printer's holds more letters than the frame's columns: cut with …
     run = room - sum(2 if is_wide(c) else 1 for c in title)
     marks = (f" ↻ box printed turned {b.turned:g}° ", f" ↻ {b.turned:g}° ", "↻")  # the longest that fits the box
     mark = next((m for m in marks if len(m) <= room + 2), "↻")
@@ -309,10 +317,14 @@ def columns_lines(cv, profile, color: bool = False, dark: bool = False) -> list[
         down = {"middle": free // 2, "bottom": free, "top": 0}.get(c.valign, round(c.top / profile.cell[1]))
         cols.append((x, w, [" " * w] * down + ls))
     out = []
+    mark = RULE_MARKS.get(cv.rule, "")  # rule=: a line in the middle of each gap, the row's height
     for y in range(max(len(ls) for _, _, ls in cols)):
         line, at = cv.lead, len(cv.lead)
-        for x, w, ls in cols:
-            line += " " * (x - at) + (ls[y] if y < len(ls) else " " * w)
+        for k, (x, w, ls) in enumerate(cols):
+            gap = " " * (x - at)
+            if mark and k and gap:
+                gap = gap[: len(gap) // 2] + mark + gap[len(gap) // 2 + 1 :]
+            line += gap + (ls[y] if y < len(ls) else " " * w)
             at = x + w
         out.append(line + " " * (used - at))
     if cv.turned:

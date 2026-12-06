@@ -102,6 +102,7 @@ COLUMNS: blocks side by side, left to right; every column opens with ::: {.colum
   on a column   width=40% (of the text room: the line less the gaps; 40% + 60% fill it) 12ch 30mm auto (the
                 default: shares what is left) · valign=top|middle|bottom (that column)
   on .columns   valign=top|middle|bottom (all) · gap=1ch (letters between columns)
+                rule=solid|dashed|dotted (a line down the middle of each gap) · thickness=3 (its dots)
                 wrap=nowrap (the default: one row, the content squeezes; a QR too small to scan: Q101)
                 wrap=wrap (a column that does not fit starts a new row under: L110) · wrap=wrap-reverse (above)
                 orientation=vertical (along the roll, a label read sideways: length=72mm|auto; layout-columns-turned.md)

@@ -454,3 +454,60 @@ def test_a_wrong_align_is_said(src):
 def test_align_justify_on_a_box_is_said():
     res = build("::: {.box align=justify}\nx\n:::\n")
     assert said(res, "M101") == ["align=justify"] and boxes(res)
+
+
+# --- the title in the document's font ---------------------------------------------------------------------------
+
+SERIF = "---\nfonts: {body: Terminus}\nsize: 16px\n---\n\n"
+
+
+def title_strip(res, rows: int = 26):
+    (b,) = boxes(res)
+    return b.image.crop((0, 0, W, rows))
+
+
+def test_a_border_title_is_drawn_in_the_body_font_of_a_raster_document():
+    doc = '::: {.box title="EMITIDA EM CONTINGENCIA"}\nx\n:::\n'
+    printer, terminus = title_strip(build(doc)), title_strip(build(SERIF + doc))
+    assert printer.tobytes() != terminus.tobytes()  # not the printer font's look any more
+    letters = ink(terminus, (150, 0, 234, 26))  # the middle of the title: its letters, the line wiped around them
+    assert letters[3] - letters[1] <= 24  # as tall as the printer font's line it sits in
+    assert "L109" not in codes(build(SERIF + doc))
+
+
+def test_a_border_title_takes_the_title_font_first():
+    doc = '::: {.box title="EMITIDA"}\nx\n:::\n'
+    body = title_strip(build(SERIF + doc))
+    titled = title_strip(build('---\nfonts: {body: Terminus, title: "Barlow Condensed"}\n---\n\n' + doc))
+    assert body.tobytes() != titled.tobytes()
+
+
+def test_a_printer_font_document_keeps_its_border_title():
+    doc = '::: {.box title="EMITIDA"}\nx\n:::\n'
+    assert title_strip(build(doc)).tobytes() == title_strip(build("---\nsize: normal\n---\n\n" + doc)).tobytes()
+
+
+def test_a_long_title_in_the_body_font_is_cut_with_an_ellipsis():
+    res = build(SERIF + '::: {.box title="' + "LONGO " * 20 + '"}\nx\n:::\n')
+    (msg,) = said(res, "L109")
+    assert "letters): cut with …" in msg and boxes(res)[0].box.title.endswith("…")
+
+
+def test_band_and_inside_titles_take_the_title_font():
+    for style in ("band", "inside"):
+        doc = f'::: {{.box title="EMITIDA" title-style={style}}}\nx\n:::\n'
+        plain = boxes(build("---\nfonts: {body: Terminus}\n---\n\n" + doc))[0]
+        titled = boxes(build('---\nfonts: {body: Terminus, title: "Barlow Condensed"}\n---\n\n' + doc))[0]
+        assert plain.image.tobytes() != titled.image.tobytes(), style
+
+
+def test_a_border_title_in_another_script_takes_that_scripts_font():
+    res = build('---\nfonts: {body: "IBM Plex Mono"}\n---\n\n::: {.box title="café ☕"}\nx\n:::\n')
+    assert "F302" not in codes(res) and boxes(res)[0].box.title == "café ☕"
+
+
+def test_the_view_cuts_a_title_drawn_narrower_than_the_frames_columns():
+    res = build('---\nfonts: {body: Terminus}\nsize: 16px\n---\n\n::: {.box width=16ch title="A long receipt title"}'
+                "\nx\n:::\n")  # fmt: skip
+    top, side = seen(res)[1].rstrip(), seen(res)[2].rstrip()
+    assert len(top) == len(side)  # the top line as wide as the sides

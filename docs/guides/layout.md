@@ -14,7 +14,6 @@ tables, other boxes, [columns](layout-columns.md) (blocks side by side, `:::: {.
 - A line of colons only always closes the innermost open block. When blocks are inside each other, give the outer
   one more colons (`::::`) so the file reads well: they change nothing.
 - Names and values are lowercase; a value needs quotes only with a space: `title="TABLE 4"`.
-- On GitHub and Obsidian the `:::` lines show as text; the content still reads.
 
 ## Settings
 
@@ -35,7 +34,8 @@ tables, other boxes, [columns](layout-columns.md) (blocks side by side, `:::: {.
 | `corner=chamfer` `round` `pill` | corners cut, rounded, or ends half circles as tall as the box (⚠ not tested on paper) |
 | `radius=small` | a corner's size: `small` 1 mm (8 dots), `medium` 2 mm (default), `large` 3 mm, or `2mm`, `16px`, `16` |
 
-A long title wraps with `band` and `inside`; on the border it is cut with "…" (`L109`).
+A long title wraps with `band` and `inside`; on the border it is cut with "…" (`L109`). A title is in the
+document's font: `fonts: title:`, else `body:`.
 
 ## Recipes
 

@@ -55,14 +55,14 @@ Every key is optional. Any other key is a **variable** available to the body (`s
 |---|---|
 | `#`, `##`, `###` (and deeper, styled as `###`) | headings in the **printer font**: 2×2 bold, 1×2 bold, bold (profile `native.headings`); a raster font with `fonts.title` |
 | paragraph | word-wrapped by bobina, never by the printer (it splits words) |
-| a newline inside a paragraph | a **line break** (as in Obsidian), not a space |
+| a newline inside a paragraph | a **line break** (as in Obsidian), not a space; `&nbsp;` starting a line indents it |
 | `**bold**` `*italic*` `~~strike~~` `` `mono` `` | inline styles (table cells too); italic and strike are raster on printers without them |
 | `- item`, `1. item`, nested lists | bullet `•`, right-aligned numbers; nested items and continuation lines align under the item text |
 | `- [ ] todo`, `- [x] done` | drawn checkboxes; done items struck through. `tasks.done: check` = box only, `plain` = `[ ]`/`[x]` in the printer font (fastest) |
 | `\| a \| b \|` tables | printer-font grid, bold titles and a rule (empty titles: none); one `{…}` under it: `style=plain\|receipt\|lines\|grid\|header-invert\|zebra`, `font=Terminus size=16px` (~48 columns on 58 mm), `.compact`, `orientation=`; `chart=line\|bar\|area\|sparkline` and `data=FILE`: [charts](guides/charts.md); a column's `{width=9ch prefix="R$ "}` ends its title cell: [guides/tables.md](guides/tables.md); a cell's or row's `{.invert}`, `span=all`: [table-cells](guides/table-cells.md); [receipts](guides/receipts.md); `bobina help table` |
 | `---` | divider (§3) |
 | `> quote` | `│ ` prefix |
-| `::: {.box}` … `:::`, `:::: {.columns}` | a frame ([layout](guides/layout.md); `corner=chamfer\|round\|pill` ⚠ not tested on paper); blocks side by side ([layout-columns](guides/layout-columns.md), `bobina help layout`); along the roll: `orientation=vertical` |
+| `::: {.box}` … `:::`, `:::: {.columns}` | a frame ([layout](guides/layout.md); `corner=chamfer\|round\|pill` ⚠ not tested on paper); blocks side by side ([layout-columns](guides/layout-columns.md); `rule=solid` ⚠ not tested on paper; `orientation=vertical`) |
 | `![alt](photo.jpg){…}` | image (§6.5) |
 | `:fragile:`, `:wash-30:` … | an **icon**, 2 columns (`{size=3x}`: big); names and meanings: [guides/icons.md](guides/icons.md). Never from code or data; unknown: `M161` |
 | `<!-- comment -->` | ignored |
@@ -98,7 +98,7 @@ Pandoc syntax: `.class`, `key=value`, `key="quoted value"`. They go:
 | `thickness=` | divider stroke in dots (minimum 2, nudge `B101`) | ✓ |
 | `leading=` | space between lines (tables too): `18` dots, `18px`, `2mm`. Printer font: `ESC 3` | ✓ |
 | `tracking=` | extra dots after each character (≤ 32). Printer font: `ESC SP n` | ✓ |
-| `indent=` | left indent: `4` columns, `3mm`, `24px`; wrapped lines stay aligned | ✓ |
+| `indent=` | left indent: `4` letters of the block's font, `3mm`, `24px`; wrapped lines align | ✓ |
 
 Unknown classes or keys, or ones a block does not take, give `M101`: ignored.
 
@@ -152,8 +152,8 @@ Named sizes are **physical**; the profile converts them with its `dpi`:
 | `title` | 5 mm | 40 px | 59 px | 2×2 |
 | `huge` | 8 mm | 64 px | 94 px | 3×3 |
 
-Exact sizes: `size=20px` or `size=3mm` (raster fonts; the printer font uses the nearest multiplier, `F303`) and
-printer multipliers `size=2x`, `size=1x2` (width × height; above 4× prints jagged).
+Exact sizes: `size=20px` or `size=3mm` (raster fonts; printer font: nearest multiplier, `F303`) and multipliers
+`size=2x`, `size=1x2` (width × height; above 4× jagged), of the body's size when it is a raster font.
 
 ## 6. Objects (fenced blocks)
 
@@ -170,7 +170,7 @@ https://example.com
 ````
 
 `module=` dots per module (profile default 4; minimum 3 native, 4 raster → `Q101`), `ecc=L|M|Q|H` (`L` → `Q102`),
-`width=` (native: module ≤ 16), `render=raster`, `caption="Menu"`. Content that fits no QR → `Q109`, nothing printed.
+`width=` (native: module ≤ 16), `render=raster`, `caption="Menu"`. Content no QR holds → `Q109`, not printed.
 An image keeps its 2-module quiet zone on the paper (`Q103`: a smaller module). The MTP-II's own QR always
 has 5-dot modules (version 3–7): `width=` prints an image that wide; `module=` or more data, an image with `Q113`.
 
@@ -182,9 +182,8 @@ ABC-123
 ```
 ````
 
-`type=code128` (default) `ean13 ean8 upca code39 code93 codabar itf` — native on the printer, with an exact
-preview. `module=` (minimum 2), `height=` dots (default 80), `text=below|above|both|none`, `width=` (module ≤ 6). `orientation=auto|horizontal|vertical`:
-`auto` turns a barcode wider than the paper into a **vertical** one along the paper, so it is never cut (`Q110`); vertical barcodes are raster with module ≥ 4 along the paper and a
+`type=code128` (default) `ean13 ean8 upca code39 code93 codabar itf`: native, an exact preview. `module=` (minimum 2), `height=` dots (default 80), `text=below|above|both|none`, `width=` (module ≤ 6). `orientation=auto|horizontal|vertical`:
+`auto` turns a barcode wider than the paper **vertical**, along the paper, never cut (`Q110`); vertical barcodes are raster with module ≥ 4 along the paper and a
 10-module white margin (measured: 2 and 3 did not scan). CODE39 gets the firmware's mod-43 check character in the
 bars (not in the text). 1–250 printable ASCII characters; types the profile does not support → `Q106`; weak types
 (ITF) → `Q107`.
@@ -199,9 +198,8 @@ bars (not in the text). 1–250 printable ASCII characters; types the profile do
 One block for every payment scheme, with the same attributes: `to=` who receives, `name=`, `amount=` (`24.90` or
 `24,90`, in the scheme's currency), `ref=` your reference, `note=` text for the payer; a few schemes take an extra
 (`city=` Pix, `bic=` SEPA, `currency=` PayPal, `label=` other). `caption=auto|none|"text"`: `auto` prints a line
-under the code with the scheme and the amount (`Pix · R$ 10,00`), or the name. The QR attributes (`width=`,
-`module=`, `ecc=`) work too. Attributes
-take `{{ }}`, so a receipt per row carries its own amount. Without `amount=` (or with 0) the code is open: the payer
+under the code with the scheme and the amount (`Pix · R$ 10,00`), or the name. QR attributes (`width=`,
+`module=`, `ecc=`) work too. Attributes take `{{ }}`: a receipt per row carries its own amount. Without `amount=` (or with 0) the code is open: the payer
 types it.
 
 | Scheme | `to=` | Tested in the app |
@@ -218,8 +216,8 @@ types it.
 | `other` (WeChat Pay, Alipay, DuitNow, Yape, QRIS…) | — the payload read from the app's own QR, in the block body | ⚠ reprinted unchecked |
 
 A missing or invalid attribute (an IBAN with a wrong check digit, a UPI ID without `@`, more decimals than the
-currency has) gives `Q111` with a working example, and the code is not printed: the rest of the document is, and
-the command exits with 9 (`--allow Q111` for 0). A scheme nobody has scanned with its
+currency has) gives `Q111` with a working example; the code is not printed, the rest is, and the command exits 9
+(`--allow Q111`: 0). A scheme nobody has scanned with its
 real app gives the note `P302`; scan a print before customers use it (docs/TESTED.md). Each scheme's fields, official names and limits: `bobina help pay SCHEME` (`--json` too) and
 [pay.md](pay.md). A value over a limit is an error (`Q111` says how much to cut), never cut.
 An amount that reads two ways (`amount=1.890`) is `Q111` too: write `1890`, `1.890,00` or `1.89`.
@@ -237,23 +235,22 @@ long text
 ```
 ````
 
-Raster (the printer has no native Data Matrix; its native PDF417 does not work). Data Matrix: `module=` (≥ 4),
+Raster (no native Data Matrix; the native PDF417 does not work). Data Matrix: `module=` (≥ 4),
 `size=`. PDF417: `module=`, `ratio=`, `columns=`.
 
 ### 6.5 Images ✓
 
 `![alt](photo.jpg){width=50% dither=atkinson gamma=1.5 .left}` or a fence ` ```image {…} ` with the path inside.
 
-- Path relative to the document; `data:image/…;base64,…` embeds the image (≤ 10 MB).
+- Path relative to the document; `data:image/…;base64,…` embeds it (≤ 10 MB).
 - Formats: PNG, JPEG, GIF (first frame), WebP, BMP, TIFF; **SVG** and **PDF pages** (`page=N`, default 1) are
   rendered at the target width (extras `bobina[svg]`, `bobina[pdf]`; missing → `I105`); they print as
   line art unless `.dither` or `dither=`.
-- `https://` URLs only when the command line has `--allow-net` (`I103` otherwise); public hosts only,
+- `https://` URLs only with `--allow-net` on the command line (`I103` otherwise); public hosts only,
   no redirects, ≤ 10 MB (`I106`); every fetch is reported (`I104`). A document cannot enable the network.
 - `width=` (default: the paper width), `dither=floyd-steinberg|atkinson|bayer|threshold`,
   `gamma=` (defaults: front matter `image:`, then the profile).
-- A drawing prints black and white, a photo dithered (`I109` says which);
-  `.dither`, `.threshold` or `threshold=60%` choose.
+- A drawing prints black and white, a photo dithered (`I109`); `.dither`, `.threshold`, `threshold=60%` choose.
 - In order: `crop=x,y,w,h` (viewer pixels or `%`; SVG/PDF: `%`; `I111`), `.invert`, `rotate=` any
   angle, `mirror=x|y|xy` (`.mirror`: x), fitted whole (`I110`), `mask=circle|ellipse|rounded`
   (`radius=3mm|12|10%`): paper outside.
@@ -261,8 +258,9 @@ Raster (the printer has no native Data Matrix; its native PDF417 does not work).
 
 ### 6.6 Text ✓
 
-` ```text ` (or no type) prints the lines as they are, in the printer font, wrapping only lines wider than the paper
-(`L103`). `rotate=90` turns the block. Any other language name (` ```python `) prints the same way with `M102`.
+` ```text ` (or no type) prints the lines as they are, spaces kept: printer font, or `font=` at `size=` (`size=12px`
+alone: Terminus); `.center`/`.right` place the block whole, `indent=3` moves it; lines wider than the room wrap
+(`L103`); other attributes `M101`. ` ```python ` and other languages: the same, `M102`.
 
 ### 6.7 Raw bytes ✓
 

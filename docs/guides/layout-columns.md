@@ -24,17 +24,17 @@ Receipt 276712 · Series 4
   column write `::: {.column}` again: a bare `:::` there closes the columns (`M101` says so).
 - Any `::: {…}` right inside the columns is a column too (`::: {}`); a `::: {.box}` there is a column drawn as a box.
   Text outside every column prints as a column of its own (`M101`).
-- Names and values are lowercase; a value needs quotes only when it has a space.
 
 ## Settings
 
 | Where | Setting | What it does |
 |---|---|---|
 | a column | `width=40%` | a share of the text room (the line less the gaps between columns): `40%` and `60%` fill it |
-| a column | `width=12ch` `width=30mm` | letters; millimetres as the letters that fit in them |
+| a column | `width=12ch` `width=30mm` | letters (of the body's font); millimetres as the letters that fit |
 | a column | `width=auto` | the default: the columns without a width share what is left |
 | both | `valign=top` | where shorter content sits: `top` (the default), `middle` (or `center`), `bottom`; on the columns for all of them, on a column for that one |
 | the columns | `gap=1ch` | letters between columns (1 by default; `gap=0`) |
+| the columns | `rule=solid` | a line down the middle of each gap: `solid`, `dashed`, `dotted`; `thickness=3` dots (⚠ not tested on paper) |
 | the columns | `wrap=nowrap` | the default: one row; the content squeezes into the columns |
 | the columns | `wrap=wrap` | a column that does not fit starts a new row, under the others (`L110`) |
 | the columns | `wrap=wrap-reverse` | the same, the new row above |
@@ -42,8 +42,8 @@ Receipt 276712 · Series 4
 
 ## How much fits
 
-Across the paper there are 32 letters of the printer font on 58 mm and 48 on 80 mm; columns take whole letters.
-Two columns on 58 mm with one letter between them share 31: 16 and 15.
+Across the paper there are 32 letters of the printer font on 58 mm, 48 on 80 mm; columns take whole letters.
+Two columns on 58 mm, a letter between them, share 31: 16 and 15.
 
 With `wrap=nowrap` nothing moves: text wraps inside its column, QR codes and images shrink to fit it (`Q101` when
 a QR code gets too small to scan).
@@ -81,8 +81,7 @@ line. Longer text wraps into more turned lines and widens an auto column (a fixe
 
 ## On paper
 
-- A row of columns prints as one image, the text in it in the printer font's look (tested on paper, MTP-II 18/11:
-  as the preview, the QR scanned).
+- A row of columns prints as one image (tested on paper, MTP-II 18/11: as the preview, the QR scanned).
 - Columns are never wider than their room: the paper, or what a quote, a list item or a box leaves.
 - `bobina view FILE` draws the columns side by side, where they are on the paper.
 

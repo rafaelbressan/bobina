@@ -330,6 +330,25 @@ def _div_rule(state, start: int, end: int, silent: bool) -> bool:
     return True
 
 
+NBSP_LEAD = re.compile(r"[   ][\s]*$")  # the non-breaking spaces before a line's first letter
+
+
+def _kept_spaces_rule(state) -> None:
+    """The non-breaking spaces before a paragraph's first letter, given back: markdown-it strips a paragraph as
+    Python strips (every kind of space), where &nbsp; and the next lines keep theirs. A card slip indents its lines
+    with them (layout: kept at the start of a line)."""
+    lines = state.src.split("\n")
+    for k, tok in enumerate(state.tokens):
+        if tok.type != "inline" or not k or state.tokens[k - 1].type != "paragraph_open" or not tok.map:
+            continue
+        first = tok.content.split("\n")[0]
+        src = lines[tok.map[0]] if tok.map[0] < len(lines) else ""
+        at = len(src) - len(first) if first and src.endswith(first) else src.find(first) if first else -1
+        m = NBSP_LEAD.search(src[:at]) if at > 0 else None
+        if m:
+            tok.content = m.group(0) + tok.content
+
+
 def _md(icons: bool = True) -> MarkdownIt:
     """The document's Markdown; icons=False for data (data never brings an icon)."""
     md = MarkdownIt("commonmark", {"breaks": True, "html": False})
@@ -340,6 +359,7 @@ def _md(icons: bool = True) -> MarkdownIt:
     md.block.ruler.before("hr", "divider", _divider_rule, breaks)
     md.block.ruler.at("hr", _hr_rule, breaks)
     md.inline.ruler.before("emphasis", "star_run", _star_run_rule)
+    md.core.ruler.after("block", "kept_spaces", _kept_spaces_rule)
     md.core.ruler.before("text_join", "stars", _stars_rule)
     if icons:
         md.core.ruler.before("text_join", "icons", _icons_rule)
@@ -934,8 +954,8 @@ def div_attrs(info: str, line: int, nudges: Nudges) -> Attrs:
 
 
 # boxes' and columns' own keys and classes;
-DIV_KEYS = frozenset({"title", "title-style", "wrap", "valign", "gap", "length", "corner", "radius"})
-DIV_CLASSES = frozenset({"box", "shade", "columns", "column"})  # the rest of a ::: {…}: check_attrs
+DIV_KEYS = frozenset({"title", "title-style", "wrap", "valign", "gap", "length", "corner", "radius", "rule"})
+DIV_CLASSES = frozenset({"box", "shade", "columns", "column", "divided"})  # the rest: check_attrs (.divided: M101)
 COLUMNS_INFO = re.compile(r"^columns$|(?:^|[\s{])\.columns(?=[\s}]|$)")  # what opens :::: {.columns}
 
 
