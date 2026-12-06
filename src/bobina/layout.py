@@ -816,7 +816,8 @@ class Layout:
             toks, self.W, align, leading, pimg, indent * self.p.cell[0] + indent_dots, rtl=rtl, split=split
         )
         small = self.smaller_font(toks)
-        grid = self.W // max(1, rasterfont.letter_width(toks)) if small else 0  # its letters across the paper
+        drawn = [t for t in toks if t.text.strip() and not t.icon]  # (a line break's token is the fallback's)
+        grid = self.W // max(1, rasterfont.letter_width(drawn)) if small and drawn else 0  # its letters across
         step = self.W / grid if grid else self.p.cell[0]  # dots of one letter in the views
         bars = any(c.ch == QUOTE_BAR for c in self.lead(indent))  # (view_with_bars shows the quote's gutter)
         moved = indent_dots + (0 if bars else indent * self.p.cell[0])
@@ -827,7 +828,8 @@ class Layout:
             if rtl or not placed:
                 return []
             free = room - sum(x.width() for x in t)
-            return [Cell(" ")] * round((moved + {"center": free // 2, "right": free}.get(align, 0)) / step)
+            x = min(self.W, moved + {"center": free // 2, "right": free}.get(align, 0))  # never past the paper
+            return [Cell(" ")] * round(x / step)
 
         view_rows = [
             TextRow(

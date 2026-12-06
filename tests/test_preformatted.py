@@ -157,3 +157,9 @@ def test_leading_non_breaking_spaces_in_a_raster_font():
     plain = bitmaps(build("REDE {font=Terminus size=12px}\n"))[0]
     moved = bitmaps(build("&nbsp;&nbsp;&nbsp;REDE {font=Terminus size=12px}\n"))[0]
     assert ink(moved.image)[0] - ink(plain.image)[0] == 3 * letter("Terminus", 12)
+
+
+def test_a_blank_first_line_keeps_the_views_grid_and_an_indent_past_the_paper_stays_in_it():
+    res = build(fence("{font=Terminus size=12px .right}", "\n   x\n") + "\nx {font=Terminus size=12px indent=999}\n")
+    lines = view.lines(res.rows, res.profile)
+    assert len(lines[0]) == 64 and next(ln for ln in lines if "x" in ln).rstrip().endswith("x")
