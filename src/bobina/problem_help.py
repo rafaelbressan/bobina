@@ -42,7 +42,9 @@ FIX = {
     # F fonts
     "F301": "Nothing to fix: the line prints as an image (a little slower). Remove that character to keep it native.",
     "F302": "Pick a font that has the character (bobina fonts list) or replace the character.",
-    "F303": "Use a size the printer has natively (small, normal, large, title, huge), or a font size in px (raster).",
+    "F303": "Use a size the printer has natively (small, normal, large, title, huge), or a font size in px (raster). "
+    "size: 12px in the front matter with no body font draws the document in Terminus; fonts: {body: native} keeps "
+    "the printer font.",
     "F304": (
         "Nothing to fix: the font is kept and used offline from now on (bobina fonts scripts). To never download: "
         "bobina config set font_downloads off."

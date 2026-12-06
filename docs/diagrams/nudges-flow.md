@@ -200,7 +200,7 @@ from this list.
 |---|---|---|---|
 | `F301` | note | glyph not in the printer font: line printed as an image | N5 |
 | `F302` | warning | glyph missing in every available font |  |
-| `F303` | note | size not supported natively, nearest native size used | N1 |
+| `F303` | note | a size the printer font lacks: its nearest size, or the document drawn in Terminus | N1 |
 | `F304` | note | font for another script downloaded (once; used offline from then on) |  |
 | `F305` | warning | font for this script not downloaded (off, or no network): letters print as boxes |  |
 | `F306` | note | no font for the locale's script (none, or downloads off): English words, its formats |  |

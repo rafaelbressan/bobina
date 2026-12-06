@@ -309,12 +309,18 @@ class Layout:
         self.img = img if isinstance(img, dict) else {}
         fonts = meta.get("fonts") or {}
         self.fonts = {**rasterfont.DEFAULT_ROLES, **(fonts if isinstance(fonts, dict) else {})}
-        if UNIT_RE.match(self.size) and self.family(self.fonts.get("body", "native")).lower() == "native":
-            # size: 12px and no body font: the printer font has no 12px, so the whole document is drawn in Terminus
+        given = fonts if isinstance(fonts, dict) else {}
+        px = rasterfont.px_for(self.size, profile, 0) if UNIT_RE.match(self.size) else 0
+        if px and px % profile.cell[1] and "body" not in given:
+            # size: 12px and no body font: the printer font has no 12px (only 24, 48…), so the text is drawn in
+            # Terminus at that size, its titles too unless a title font is chosen: one look for the document
             self.fonts["body"] = "Terminus"
+            if "title" not in given:
+                self.fonts["title"] = "Terminus"
             nudges.add("F303", f"size: {self.size} in the front matter: the printer font has no {self.size}, the text "
                        f"is drawn in Terminus {self.size}", doc.meta_lines.get("size"),
-                       "fonts: {body: …} draws it in another font; size: normal keeps the printer font")  # fmt: skip
+                       "fonts: {body: native} keeps the printer font (at 1x); fonts: {body: …} draws it in another "
+                       "font")  # fmt: skip
         self._judged: set = set()
         self._tested: dict = {}  # (family, px, bold) -> whether the font was tested (rasterfont.judge)
         self.font_said: dict = {}  # (code, family…) -> (message, first line, hint): F210, F211 said once at the end
