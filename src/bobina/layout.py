@@ -440,12 +440,11 @@ class Layout:
     def native_ok(self, cells: list[Cell]) -> str:
         """'' if the line can be printed natively, else the reason. Letters of a span's own size: GS ! would stand
         each size on its cells' feet, not on one baseline, so the line is drawn in the printer font's look."""
-        icon = False
+        icon = grey = False
         for c in cells:
             if c.italic:
                 return "italic"
-            if c.shade:  # the printer has no grey: bobina draws it
-                return "grey"
+            grey = grey or c.shade  # the printer has no grey: bobina draws it (after a missing glyph is said)
             if c.strike:
                 return "strike"
             if c.ch in CHECKBOX:
@@ -455,6 +454,8 @@ class Layout:
                 continue
             if c.ch != " " and not self.p.native_glyph(c.ch):
                 return f"glyph {c.ch}"
+        if grey:
+            return "grey"
         if any(c.scale for c in cells):  # after the reasons that are said (a glyph the printer lacks: F301)
             return "sizes"
         return "icon" if icon else ""
@@ -1922,7 +1923,7 @@ class Layout:
         (_along) is laid out along its height instead: lines `length` dots long (the paper's room when None)."""
         ang = _along(col) if tall is None else 0
         if ang:
-            row = self.along_column(col, ang, length or self.W, letters * self.p.cell[0])
+            row = self.along_column(col, ang, length or self.W, letters * self.p.cell[0], trim=length is None)
             return ([row], [], [row.image] if pictures else []) if row else ([], [], [])
         outer = self.tall_max
         self.tall_max = outer if tall is None else tall  # nested in a turned label, its codes still fit it
@@ -1936,12 +1937,13 @@ class Layout:
             self.tall_max = outer
         return rows, raws, pics
 
-    def along_column(self, col: Div, ang: float, length: int, room: int | None) -> BitmapRow | None:
+    def along_column(self, col: Div, ang: float, length: int, room: int | None, trim: bool = False) -> BitmapRow | None:
         """A column's text turned 90 or 270 as a whole, laid out along the column: its lines `length` dots long (the
         height of the tallest other column, so the text runs beside it; more lines when it is longer), turned. The
         picture is `length` tall (where a line starts and ends kept: .center and .right too) and as wide as the
         lines' ink, cropped to the column's `room` dots (L104: an auto column is made wide enough, along_widths;
-        None: not cropped).
+        None: not cropped; its last lines go, the first stay). trim: no column beside it gives a length: the
+        picture only as long as its ink, as rotate= draws it.
         Grey text shows in the views as braille of its letters filled in. None: no ink."""
         with self.narrow(length, "column"):
             outer, self.upright = self.upright, True
@@ -1954,13 +1956,15 @@ class Layout:
         box = ImageOps.invert(im).getbbox()
         if not box:
             return None
-        im = im.crop((0, box[1], im.width, box[3])).rotate(-ang, expand=True, fillcolor=255, resample=Image.NEAREST)
+        x0, x1 = (box[0], box[2]) if trim else (0, im.width)
+        im = im.crop((x0, box[1], x1, box[3])).rotate(-ang, expand=True, fillcolor=255, resample=Image.NEAREST)
         if room is not None and im.width > room:
             auto = col.attrs.kv.get("width", "auto") == "auto"
             self.n.add("L104", f"turned text is {im.width} dots wide, its column {room}: cropped", col.line,
                        "shorter text or a smaller size=" if auto else "width=auto lets the column grow to hold it, or "
                        "shorter text")  # fmt: skip
-            im = im.crop((0, 0, room, im.height))
+            cut = im.width - room if ang == 90 else 0  # turned clockwise, its first line is on the right
+            im = im.crop((cut, 0, cut + room, im.height))
         marks = tuple(sorted({u for r in rows if isinstance(r, BitmapRow) for u in r.untested}))
         grey = any(c.shade for r in rows if isinstance(r, TextRow) for c in r.cells) or any(
             c.shade for r in rows if isinstance(r, BitmapRow) for t in r.text_rows or () for c in t.cells
@@ -3344,6 +3348,8 @@ class Layout:
              for i, c in enumerate([*r[:ncol], *[[]] * (ncol - len(r))])]
             for k, (r, at) in enumerate(zip(t.rows, rows_at, strict=True))
         ]  # fmt: skip
+        if any(c.shade for r in [head, *body] for cell in r for c in cell):  # [words]{.shade} in a cell
+            self.grey_said(face[1] if face else self.p.cell[1], t.line)
         spans = [self.table_spans(t, k, body[k], rows_at[k]) for k in range(len(body))]
         if not any(head):
             head = None

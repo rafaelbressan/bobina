@@ -214,3 +214,31 @@ def test_grey_turned_margin_text_beside_a_slip():
     row = columns_row(res)
     turned = ink(row.image, column_box(row, 0))
     assert turned[3] - turned[1] > 300
+
+
+def test_short_turned_columns_alone_are_only_as_long_as_their_text():
+    res = build(":::: {.columns}\n::: {.column}\nHi {rotate=270}\n:::\n::: {.column}\nYo {rotate=270}\n:::\n::::\n")
+    assert columns_row(res).image.height < 60  # not the paper's width of blank roll
+
+
+def test_rotate_90_too_wide_for_its_column_keeps_its_first_lines():
+    def turned(width: str) -> BitmapRow:
+        res = build(margin("AAAA AAAA BBBB BBBB CCCC CCCC", width, body="\n\n".join("x" * 6), fence=False,
+                           attrs="rotate=90"))  # fmt: skip
+        (r,) = [r for r in columns_row(res).columns.columns[0].rows if isinstance(r, BitmapRow)]
+        return r, res
+
+    cropped, res = turned("width=3ch")
+    whole, _ = turned("")
+    assert "L104" in codes(res) and whole.image.width > cropped.image.width == 36
+    right = whole.image.crop((whole.image.width - 36, 0, whole.image.width, whole.image.height))
+    assert right.tobytes() == cropped.image.tobytes()  # turned clockwise: the first line is on the right
+
+
+def test_grey_words_in_a_table_cell_are_said_too():
+    res = build('| a | b |\n|---|---|\n| [grey]{.shade} | 2 |\n{font="Atkinson Hyperlegible" size=12px}\n')
+    assert "P301" in codes(res) and "F207" in codes(res)
+
+
+def test_a_grey_line_still_says_a_letter_the_printer_lacks():
+    assert "F301" in codes(build("Price [☃ ł]{.shade}\n"))
