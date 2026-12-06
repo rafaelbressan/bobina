@@ -29,6 +29,7 @@ class Run:
     font: str | None = None
     size: str | None = None
     white: bool = False  # printed white on black by what holds it (a black chat bubble): as on an .invert line
+    shade: bool = False  # grey text: [words]{.shade}, or .shade on what holds it (a paragraph, a ```text block)
 
 
 @dataclass

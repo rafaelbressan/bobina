@@ -92,6 +92,8 @@ def _sgr(cell, color: bool, dark: bool = False) -> tuple[str, str]:
         codes.append("27" if dark else "7")
     if cell.strike:
         codes.append("9")
+    if cell.shade:  # grey text: dim, as near as a terminal gets to grey
+        codes.append("2")
     return (f"\x1b[{';'.join(codes)}m", BASE[dark]) if codes else ("", "")
 
 

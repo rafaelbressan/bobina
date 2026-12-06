@@ -480,9 +480,9 @@ def test_standing_wrap_never_draws_its_trials(monkeypatch):
     calls = []
     real = Layout.laid_column
 
-    def spy(self, col, letters, tall=None, pictures=True):
+    def spy(self, col, letters, tall=None, pictures=True, length=None):
         calls.append(pictures)
-        return real(self, col, letters, tall, pictures)
+        return real(self, col, letters, tall, pictures, length)
 
     monkeypatch.setattr(Layout, "laid_column", spy)
     build(standing("short", "Pneumoultramicroscopico", opts="wrap=wrap", each=("width=60%",)))

@@ -9,7 +9,7 @@ import re
 import unicodedata
 from dataclasses import dataclass, field, replace
 
-from PIL import Image, ImageChops, ImageDraw, ImageOps
+from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageOps
 
 from . import charts, icons, imaging, preview, rasterfont, scriptfonts, sources
 from .emulator import CHECKBOX, Emulator
@@ -296,6 +296,7 @@ class Layout:
         self.reversed = False  # laid out to be inverted once more (the band title of a box in an inverted box): its
         # white is black on paper (whiten)
         self.untested: set[str] = set()  # features not tested on paper this job used that no row records (P301)
+        self.upright = False  # laying out the text of a column it turns as a whole (along_column): not turned here
         self.spacing_said = False  # the front matter's leading was too large: said once (leading_too_large)
         self.block_gap, self.leading = self.spacing(meta)  # spacing: {block, leading} in the front matter
         self.whitened: dict[str, set] = {}  # size -> (line, is a table) of the white text made bold: one F206 (run)
@@ -422,6 +423,7 @@ class Layout:
                         strike=r.strike or extra.get("strike", False),
                         wide=is_wide(ch),
                         scale=own,
+                        shade=r.shade,
                     )
                 )
         return out
@@ -456,10 +458,11 @@ class Layout:
     def native_ok(self, cells: list[Cell]) -> str:
         """'' if the line can be printed natively, else the reason. Letters of a span's own size: GS ! would stand
         each size on its cells' feet, not on one baseline, so the line is drawn in the printer font's look."""
-        icon = False
+        icon = grey = False
         for c in cells:
             if c.italic:
                 return "italic"
+            grey = grey or c.shade  # the printer has no grey: bobina draws it (after a missing glyph is said)
             if c.strike:
                 return "strike"
             if c.ch in CHECKBOX:
@@ -469,6 +472,8 @@ class Layout:
                 continue
             if c.ch != " " and not self.p.native_glyph(c.ch):
                 return f"glyph {c.ch}"
+        if grey:
+            return "grey"
         if any(c.scale for c in cells):  # after the reasons that are said (a glyph the printer lacks: F301)
             return "sizes"
         return "icon" if icon else ""
@@ -692,6 +697,7 @@ class Layout:
                             underline=r.underline or extra.get("underline", False),
                             strike=r.strike or extra.get("strike", False),
                             invert=r.invert,
+                            shade=r.shade,
                             heavy=heavy,
                             space=txt.isspace(),
                             glue=k > 0,  # the parts of one word stay on one line
@@ -847,7 +853,7 @@ class Layout:
             k = len(t.text)
             while k and x + w > room and replace(t, text=t.text[:k]).width() > room - x:
                 k -= 1  # the letters whose advance ends on the paper (render_block draws past it: the paper cuts it)
-            out += [Cell(ch, wide=is_wide(ch), invert=t.invert) for ch in t.text[:k]]
+            out += [Cell(ch, wide=is_wide(ch), invert=t.invert, shade=t.shade) for ch in t.text[:k]]
             x += w
         return out
 
@@ -876,6 +882,9 @@ class Layout:
         level: int = 0,
     ) -> list:
         extra = dict(extra or {})
+        if attrs.has("shade"):  # grey text: every word of it
+            runs = [replace(r, shade=True) for r in runs]
+        shaded = [r for r in runs if r.shade and r.text.strip()]
         if self.dark and attrs.has("invert"):  # its band would print black on white in the box's black
             self.n.add("M101", ".invert does nothing inside an inverted box: its text is white on black already",
                        line, "remove .invert here")  # fmt: skip
@@ -902,6 +911,8 @@ class Layout:
             named = {1: "title", 2: "large", 3: "normal"}.get(level) if role == "title" else None
             fallback = rasterfont.px_for(named or self.size, self.p, 20)  # an unreadable size= falls back to it
             px = rasterfont.px_for(attrs.kv.get("size") or named or self.size, self.p, fallback, self.n, line)
+            if shaded:
+                self.grey_said(min(rasterfont.px_for(r.size, self.p, px) if r.size else px for r in shaded), line)
             return self.raster_block(
                 runs,
                 fam,
@@ -916,6 +927,8 @@ class Layout:
                 leading=leading,
                 indent_dots=indent_dots * (self.p.cell[0] if indent_is_columns else 1),
             )
+        if shaded:  # in the printer font's look: 24 dots tall at least
+            self.grey_said(self.p.cell[1], line)
         drawn = self.drawn_whole(runs)
         if drawn:  # Thai, Arabic, Devanagari…: letters join, stack or run right to left, so never cell by cell
             scale = scale or self.scale_for(attrs.kv.get("size"), line)
@@ -1053,6 +1066,14 @@ class Layout:
             return [self.tall_quoted(r, gutter) if r.height() > r.scale[1] else r for r in rows]
         return rows
 
+    def grey_said(self, px: int, line: int) -> None:
+        """Grey text (.shade) laid out: P301 (its dots never printed yet), and F207 when its letters are smaller
+        than imaging.GREY_TEXT_MIN_PX, whose thin strokes lose half their dots."""
+        self.untested.add("grey-text")
+        if px < imaging.GREY_TEXT_MIN_PX:
+            self.n.add("F207", f"grey text at {px}px may fade on paper: half its dots are left out", line,
+                       f"use {imaging.GREY_TEXT_MIN_PX}px or more, or bold")  # fmt: skip
+
     def quoted_view(self, row: TextRow, indent: int, gutter: int) -> TextRow:
         """What the views show for a quoted line wider than 1x (its bars drawn into it): its letters at 1x after
         the bars; with spans of their own size, every letter at its size (the line's letters at the line's)."""
@@ -1118,6 +1139,9 @@ class Layout:
     def block(self, b, indent: int) -> list:
         rows = self._block(b, indent)
         a = getattr(b, "attrs", None)
+        if a is not None and a.has("shade") and not _greyed(b):  # a box, a table and columns say it themselves
+            self.n.add("M101", "'.shade' does nothing here: it greys text, a box's inside and table cells", b.line,
+                       "put it on a paragraph, a ```text block or [words]{.shade}")  # fmt: skip
         if a is None or not rows:
             return rows
         if isinstance(b, ImageBlock) or (isinstance(b, Fence) and (b.kind or "").lower() == "image"):
@@ -1139,6 +1163,8 @@ class Layout:
                 r.upside_down = True
             return [*reversed(rows), *raws]
         ang = self.angle(a, b.line)
+        if self.upright and ang % 360 in (90, 270):
+            return [*rows, *raws]  # turned with the rest of its column, along its height (along_column)
         return [self.rotate(rows, ang, a, b.line), *raws] if ang % 360 else [*rows, *raws]
 
     def angle(self, attrs, line: int, image: bool = False) -> float:
@@ -1956,10 +1982,16 @@ class Layout:
             cache[key] = (height, frozenset({x.code for x in [*said, *said.check_only]} & SQUEEZED))
         return cache[key]
 
-    def laid_column(self, col: Div, letters: int, tall: int | None = None, pictures: bool = True):
+    def laid_column(self, col: Div, letters: int, tall: int | None = None, pictures: bool = True,
+                    length: int | None = None):  # fmt: skip
         """A column laid out `letters` wide by the usual engine, its codes no taller than `tall` (a turned label's
         height): (its rows, the raw ones apart; its raw rows; each row's picture, None for a row that draws nothing,
-        when `pictures`). What column_row, the trials and turned_label draw from."""
+        when `pictures`). What column_row, the trials and turned_label draw from. A column of text turned 90 or 270
+        (_along) is laid out along its height instead: lines `length` dots long (the paper's room when None)."""
+        ang = _along(col) if tall is None else 0
+        if ang:
+            row = self.along_column(col, ang, length or self.W, letters * self.p.cell[0], trim=length is None)
+            return ([row], [], [row.image] if pictures else []) if row else ([], [], [])
         outer = self.tall_max
         self.tall_max = outer if tall is None else tall  # nested in a turned label, its codes still fit it
         try:
@@ -1971,6 +2003,44 @@ class Layout:
         finally:
             self.tall_max = outer
         return rows, raws, pics
+
+    def along_column(self, col: Div, ang: float, length: int, room: int | None, trim: bool = False) -> BitmapRow | None:
+        """A column's text turned 90 or 270 as a whole, laid out along the column: its lines `length` dots long (the
+        height of the tallest other column, so the text runs beside it; more lines when it is longer), turned. The
+        picture is `length` tall (where a line starts and ends kept: .center and .right too) and as wide as the
+        lines' ink, cropped to the column's `room` dots (L104: an auto column is made wide enough, along_widths;
+        None: not cropped; its last lines go, the first stay). trim: no column beside it gives a length: the
+        picture only as long as its ink, as rotate= draws it.
+        Grey text shows in the views as braille of its letters filled in. None: no ink."""
+        with self.narrow(length, "column"):
+            outer, self.upright = self.upright, True
+            try:
+                rows = [r for r in self.blocks(col.children, 0) if not isinstance(r, RawRow)]
+            finally:
+                self.upright = outer
+            pics = [preview.row_image(r, self.p, self.em, drawn=True) for r in rows]
+        im = self.stacked(pics, length)
+        box = ImageOps.invert(im).getbbox()
+        if not box:
+            return None
+        x0, x1 = (box[0], box[2]) if trim else (0, im.width)
+        im = im.crop((x0, box[1], x1, box[3])).rotate(-ang, expand=True, fillcolor=255, resample=Image.NEAREST)
+        if room is not None and im.width > room:
+            auto = col.attrs.kv.get("width", "auto") == "auto"
+            self.n.add("L104", f"turned text is {im.width} dots wide, its column {room}: cropped", col.line,
+                       "shorter text or a smaller size=" if auto else "width=auto lets the column grow to hold it, or "
+                       "shorter text")  # fmt: skip
+            cut = im.width - room if ang == 90 else 0  # turned clockwise, its first line is on the right
+            im = im.crop((cut, 0, cut + room, im.height))
+        marks = tuple(sorted({u for r in rows if isinstance(r, BitmapRow) for u in r.untested}))
+        grey = any(c.shade for r in rows if isinstance(r, TextRow) for c in r.cells) or any(
+            c.shade for r in rows if isinstance(r, BitmapRow) for t in r.text_rows or () for c in t.cells
+        )
+        if grey:
+            from .view import braille
+
+            view = braille(im.filter(ImageFilter.MinFilter(3)), self.p.cell)
+        return BitmapRow(_bw(im), col.line, "rotated", untested=marks, view=view if grey else None)
 
     @staticmethod
     def stacked(pics: list, width: int) -> Image.Image:
@@ -2016,18 +2086,26 @@ class Layout:
         """One row of columns as one image across the paper: each column laid out at its width, placed by valign=
         (by its ink: middle centres it on the tallest column's ink), the quote bars beside them."""
         cw = self.p.cell[0]
+        along = [_along(c) for c in cols]
+        beside = any(along) and not all(along)  # text turned along a column, beside others: as long as they are tall
+        if beside:
+            asked = self.along_widths(cols, asked, along, room, gap)
         widths, g = self.said_widths(asked, room, gap, a, line, "row")
-        parts, raws, rects = [], [], []
-        for c, w in zip(cols, widths, strict=True):
-            rows, raw, pics = self.laid_column(c, w)
+        parts, raws, rects = [None] * len(cols), [], [None] * len(cols)
+        length = None
+        for k in sorted(range(len(cols)), key=lambda k: bool(along[k])):  # the others first: their height
+            if along[k] and beside and length is None:
+                length = max((p[3] for p, on in zip(parts, along, strict=True) if not on), default=0) or None
+            rows, raw, pics, im, lead, h, keep = self.column_part(cols[k], widths[k], length if along[k] else None)
             raws += raw
-            im = self.stacked(pics, w * cw) if any(not isinstance(r, FeedRow) for r in rows) else None
-            lead, trail = _blank_edges(im) if im is not None else (0, 0)
-            keep = _stacked_rects(rows, pics, "keep")
-            if keep:  # a code's white tile is part of it, never white to leave out
-                lead, trail = min(lead, *(r[1] for r in keep)), min(trail, *(im.height - r[3] for r in keep))
-            parts.append((rows, im, lead, 0 if im is None else im.height - lead - trail, _code_spans(rows, pics)))
-            rects.append((keep, _stacked_rects(rows, pics, "dark")))
+            parts[k] = (rows, im, lead, h, _code_spans(rows, pics))
+            rects[k] = (keep, _stacked_rects(rows, pics, "dark"))
+        if beside:  # the turned text runs from the top of the others' ink to its foot: the white above it is theirs
+            above = min((p[2] for p, on in zip(parts, along, strict=True) if not on and p[3]), default=0)
+            for k in (k for k in range(len(cols)) if along[k] and parts[k][1] is not None):
+                rows, im, _, h, codes = parts[k]
+                parts[k] = (rows, imaging.vstack([Image.new("L", (im.width, above), 255), im], im.width, "L")
+                            if above else im, above, im.height, codes)  # fmt: skip
         if raws:
             self.n.add("M101", "a ```raw block cannot go inside a column: its bytes are sent after the columns",
                        raws[0].line, "put the raw block after the line of colons that closes the columns")  # fmt: skip
@@ -2055,6 +2133,45 @@ class Layout:
         spans = tuple((y + a, y + b, k) for (*_, codes), y in zip(parts, ys, strict=True) for a, b, k in codes)
         return [BitmapRow(_bw(full), line, "columns", untested=tuple(sorted(marks)), columns=view, code_spans=spans,
                           keep=keep, dark=darks), *raws]  # fmt: skip
+
+    def column_part(self, col: Div, w: int, length: int | None = None) -> tuple:
+        """A column laid out `w` letters wide (laid_column) and drawn: (rows, raw rows, pictures, its image or None
+        when it draws nothing, the white rows above its ink, its ink's height, its codes' white tiles)."""
+        rows, raw, pics = self.laid_column(col, w, length=length)
+        im = self.stacked(pics, w * self.p.cell[0]) if any(not isinstance(r, FeedRow) for r in rows) else None
+        lead, trail = _blank_edges(im) if im is not None else (0, 0)
+        if _along(col):
+            lead, trail = 0, 0  # turned text: its picture is the column's length, where its lines start kept
+        keep = _stacked_rects(rows, pics, "keep")
+        if keep:  # a code's white tile is part of it, never white to leave out
+            lead, trail = min(lead, *(r[1] for r in keep)), min(trail, *(im.height - r[3] for r in keep))
+        return rows, raw, pics, im, lead, 0 if im is None else im.height - lead - trail, keep
+
+    def along_widths(self, cols: list[Div], asked: list, along: list, room: int, gap: int) -> list:
+        """The widths asked, with each auto column of turned text (along_column) as few letters as hold its turned
+        lines beside the others. The wider it is, the narrower and taller the others, so the fewer lines it needs:
+        the least width that holds them, found by halving (trials), the most the others leave it when none does
+        (along_column crops it, L104)."""
+        cw = self.p.cell[0]
+        est, n = list(asked), len(cols)
+        for k in (k for k, on in enumerate(along) if on and asked[k] is None):
+            hi = max(1, room - min(gap, max(0, (room - n) // max(1, n - 1))) * (n - 1) - (n - 1))
+            lo = max(1, min(hi, -(-self.p.cell[1] // cw)))  # one line of the printer font
+
+            def holds(t: int, k: int = k) -> bool:
+                trial = [t if i == k else w for i, w in enumerate(est)]
+                widths = self.row_widths(trial, room, gap)[0]
+                hs = [self.probe(lambda i=i, w=widths[i]: self.column_part(cols[i], w)[5])[0]
+                      for i in range(n) if not along[i]]  # fmt: skip
+                length = max(hs, default=0) or self.W
+                row = self.probe(lambda: self.along_column(cols[k], along[k], length, None))[0]
+                return row is None or row.image.width <= widths[k] * cw
+
+            while lo < hi:
+                mid = (lo + hi) // 2
+                lo, hi = (lo, mid) if holds(mid) else (mid + 1, hi)
+            est[k] = lo
+        return est
 
     def columns_orientation(self, a: Attrs, line: int, indent: int) -> str:
         """orientation= on columns: horizontal (the default: across the paper) or vertical (along the roll, a label
@@ -2407,12 +2524,15 @@ class Layout:
             self.n.add("M102", f"block type '{kind}' is not supported (yet): printed as text", f.line, hint)
         rows = []
         cap = self.cols - indent
+        grey = f.attrs.has("shade")
+        if grey and f.content.strip():
+            self.grey_said(self.p.cell[1], f.line)
         for ln in f.content.rstrip("\n").split("\n"):
-            cells = [Cell(ch, wide=is_wide(ch)) for ch in self.text(ln)]
+            cells = [Cell(ch, wide=is_wide(ch), shade=grey) for ch in self.text(ln)]
             if self.dark:  # in an inverted box: white on black, small
                 cells = self.whiten(cells, True, f.line, self.printer_size((1, 1)))
             while True:
-                if columns(cells) > cap:
+                if columns(cells) > cap and not self.upright:  # turned along a column: its lines wrap there
                     self.n.add("L103", f"line longer than {cap} columns wrapped", f.line)
                 piece, rest, w = [], [], 0
                 for i, c in enumerate(cells):
@@ -3295,6 +3415,8 @@ class Layout:
              for i, c in enumerate([*r[:ncol], *[[]] * (ncol - len(r))])]
             for k, (r, at) in enumerate(zip(t.rows, rows_at, strict=True))
         ]  # fmt: skip
+        if any(c.shade for r in [head, *body] for cell in r for c in cell):  # [words]{.shade} in a cell
+            self.grey_said(face[1] if face else self.p.cell[1], t.line)
         spans = [self.table_spans(t, k, body[k], rows_at[k]) for k in range(len(body))]
         if not any(head):
             head = None
@@ -4737,15 +4859,15 @@ class _FontInk:
 
     def draw(self, im: Image.Image, x64: int, cells: list[Cell]) -> None:
         """Cells drawn letter by letter where measure() put them; underline, strike and inverted words as one
-        stroke or band per run of the same style."""
+        stroke or band per run of the same style; grey words (.shade) on one chessboard, their lines too."""
         runs: list[tuple[tuple, list[Cell]]] = []
         for c in cells:
-            key = (c.italic, c.underline, c.strike, c.invert)
+            key = (c.italic, c.underline, c.strike, c.invert, c.shade)
             if runs and runs[-1][0] == key:
                 runs[-1][1].append(c)
             else:
                 runs.append((key, [c]))
-        for (italic, underline, strike, invert), run in runs:
+        for (italic, underline, strike, invert, shade), run in runs:
             x, w = round(x64 / 64), max(1, round((x64 + self.measure(run)) / 64) - round(x64 / 64))
             x64 += self.measure(run)
             ri = Image.new("L", (w + (round(self.px * 0.2) if italic else 0), self.text_h), 255)
@@ -4768,11 +4890,35 @@ class _FontInk:
             if strike:
                 y = self.asc - int(self.px * 0.3)
                 d.rectangle((0, y, w - 1, y + th - 1), fill=ink)
+            if shade:
+                ri = imaging.grey_ink(ri, x)
             box = (x, 0, min(im.width, x + ri.width), self.text_h)
             if box[2] <= box[0]:
                 continue
             part = ri.crop((0, 0, box[2] - x, self.text_h))
             im.paste(part if invert else ImageChops.darker(im.crop(box), part), box[:2])
+
+
+def _along(col: Div) -> float:
+    """90 or 270 when everything a column holds is text turned that way (paragraphs, headings, ```text blocks with
+    rotate=90 or rotate=270): the column lays it out along its height (Layout.along_column); else 0."""
+    angs = set()
+    for b in col.children:
+        text = isinstance(b, (Paragraph, Heading)) or (isinstance(b, Fence) and _greyed(b))
+        try:
+            ang = float(b.attrs.kv.get("rotate", "0")) % 360 if text else 0.0
+        except ValueError:
+            ang = 0.0
+        angs.add(ang if ang in (90, 270) else 0.0)
+    return angs.pop() if len(angs) == 1 else 0.0
+
+
+def _greyed(b) -> bool:
+    """Whether .shade on this block does something (or the block says itself that it does not): text greys, a box's
+    inside, a table's cells and rows (its own {…} line: Layout.table_attrs), columns (Layout.idle)."""
+    if isinstance(b, Fence):
+        return b.kind not in (*OBJECTS, "image", "raw", "pix")
+    return isinstance(b, (Paragraph, Heading, Div, Table))
 
 
 def _as_paper(row: TextRow) -> TextRow:

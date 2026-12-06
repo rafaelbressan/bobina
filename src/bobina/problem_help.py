@@ -69,6 +69,10 @@ FIX = {
         "fills its thin strokes. To keep its weight, make it bigger (size=2x, 48px); a printer whose paper holds thin "
         "white text: 0 in its profile (docs/guides/white-text.md)."
     ),
+    "F207": (
+        "Grey text (.shade) keeps half its dots; below 16 px its thin strokes may vanish on paper. Make it 16px or "
+        "more, or bold (docs/guides/grey-text.md)."
+    ),
     # Q codes
     "Q101": "Use a bigger module: ```qr {module=4}``` (3 is the native minimum, 4 in raster).",
     "Q102": "Use error correction M or higher: ```qr {ecc=M}```.",

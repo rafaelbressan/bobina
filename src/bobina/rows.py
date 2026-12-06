@@ -22,6 +22,7 @@ class Cell:
     scale: tuple[int, int] | None = None  # its own size, a printer multiplier (a span's size=); None: the row's
     heavy: bool = False  # printed white on black below the size the paper holds (layout.whiten): bold, and drawn a
     # dot taller where bobina draws it (Emulator.line_image); a native one gets the printer's bold, ESC E
+    shade: bool = False  # grey text (.shade): its dots on a chessboard (imaging.grey_ink), so never native
 
 
 def columns(cells: list[Cell]) -> int:
