@@ -31,7 +31,7 @@ Receipt 276712 · Series 4
 | Where | Setting | What it does |
 |---|---|---|
 | a column | `width=40%` | a share of the text room (the line less the gaps between columns): `40%` and `60%` fill it |
-| a column | `width=12ch` `width=30mm` | letters; millimetres as the letters that fit in them |
+| a column | `width=12ch` `width=30mm` | letters (of the body's font); millimetres as the letters that fit |
 | a column | `width=auto` | the default: the columns without a width share what is left |
 | both | `valign=top` | where shorter content sits: `top` (the default), `middle` (or `center`), `bottom`; on the columns for all of them, on a column for that one |
 | the columns | `gap=1ch` | letters between columns (1 by default; `gap=0`) |

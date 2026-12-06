@@ -536,6 +536,48 @@ class Layout:
             return "Spleen" if (span_fonts or render == "raster") else None
         return fam
 
+    def body_font(self) -> tuple[str, int] | None:
+        """(family, px) of the document's body when the front matter sets a raster font for it (fonts: body:), at
+        the document's size; None: the body is the printer font."""
+        fam = self.family(self.fonts.get("body", "native"))
+        return None if fam.lower() == "native" else (fam, rasterfont.px_for(self.size, self.p, 20))
+
+    def letter(self, fam: str | None = None, px: int = 0) -> int:
+        """Dots of one letter of a font (its digit's advance, as CSS's ch): what ch, indent=N and the letters in
+        messages count. fam None: the body's letter (body_font), the printer font's column when it has none."""
+        if fam is None:
+            body = self.body_font()
+            if body is None:
+                return self.p.cell[0]
+            fam, px = body
+        cache = self.__dict__.setdefault("_letters", {})
+        if (fam.lower(), px) not in cache:
+            ref = rasterfont.resolve(fam, False) or rasterfont.resolve("Atkinson Hyperlegible", False)
+            cache[fam.lower(), px] = max(1, rasterfont.Tok("0", ref.path, px).width())
+        return cache[fam.lower(), px]
+
+    def ch_columns(self, n: float) -> int:
+        """n letters of the body (12ch, gap=2ch) as the printer columns that hold them, which columns and boxes are
+        built of: the same number when the body is the printer font."""
+        return max(1, math.ceil(n * self.letter() / self.p.cell[0] - 1e-9)) if n > 0 else 0
+
+    def said_letters(self, columns: int) -> int:
+        """Printer columns as the body's letters, for a message that counts letters (the inverse of ch_columns)."""
+        return columns * self.p.cell[0] // self.letter()
+
+    def raster_px(self, size, base: int, fallback: int, line) -> int:
+        """size= of text drawn in a raster font, in dots. In a document whose body is a raster font, a multiplier
+        multiplies `base`, the size the text has without it (2x of a 16px body is 32px; 1x2: its height, F303);
+        otherwise as px_for reads it (2x: twice the printer font)."""
+        m = SIZE_RE.match(str(size or ""))
+        if not (m and self.body_font()):
+            return rasterfont.px_for(size, self.p, fallback, self.n, line)
+        n = int(m.group(2) or m.group(1))
+        if m.group(2) and m.group(1) != m.group(2):
+            self.n.add("F303", f"size {size}: a raster font scales evenly, so the height was used ({n}x)", line,
+                       f"write {n}x or {base * n}px")  # fmt: skip
+        return rasterfont.px_for(f"{base * n}px", self.p, fallback, self.n, line)
+
     def font_path(self, family: str, bold: bool, px: int, line: int) -> str:
         ref = rasterfont.resolve(family, bold)
         if ref is None:
@@ -633,7 +675,7 @@ class Layout:
             if rfam.lower() == "native":
                 rfam = "Spleen"
             b = r.bold or bold or extra.get("bold", False)
-            rpx = rasterfont.px_for(r.size, self.p, px, self.n, line) if r.size else px
+            rpx = self.raster_px(r.size, px, px, line) if r.size else px  # 2x: twice the block's size
             white = ((whole or r.white) != self.reversed) != r.invert  # in an inverted box, what is not inverted
             # on its own; inverted twice: black on paper
             bolder, size = small(rpx, bool(r.size))
@@ -883,7 +925,12 @@ class Layout:
         if fam is not None:
             named = {1: "title", 2: "large", 3: "normal"}.get(level) if role == "title" else None
             fallback = rasterfont.px_for(named or self.size, self.p, 20)  # an unreadable size= falls back to it
-            px = rasterfont.px_for(attrs.kv.get("size") or named or self.size, self.p, fallback, self.n, line)
+            if attrs.kv.get("size"):  # 2x: twice the body (a heading's too, as the printer font's 2x is)
+                base = rasterfont.px_for(self.size, self.p, 20)
+                px = self.raster_px(attrs.kv["size"], base, fallback, line)
+            else:
+                px = rasterfont.px_for(named or self.size, self.p, fallback, self.n, line)
+            own = self.family(attrs.kv.get("font") or self.fonts.get(role, "native")).lower() != "native"
             return self.raster_block(
                 runs,
                 fam,
@@ -895,8 +942,9 @@ class Layout:
                 prefix=prefix,
                 indent=indent,
                 tracking=tracking,
-                leading=leading,
-                indent_dots=indent_dots * (self.p.cell[0] if indent_is_columns else 1),
+                leading=leading,  # indent=4: four letters of the block's font (the printer font's look: its columns)
+                indent_dots=indent_dots * ((self.letter(fam, px) if own else self.p.cell[0]) if indent_is_columns
+                                           else 1),  # fmt: skip
             )
         drawn = self.drawn_whole(runs)
         if drawn:  # Thai, Arabic, Devanagari…: letters join, stack or run right to left, so never cell by cell
@@ -1636,8 +1684,8 @@ class Layout:
             text = str(given).strip().lower().replace(",", ".")
             letters = COLUMN_CH_RE.fullmatch(text)
             pct = re.fullmatch(r"(\d+(?:\.\d+)?)%", text)
-            if letters:
-                w = round(float(letters.group(1)) * cw)
+            if letters:  # the body's letters, in as many whole printer columns as hold them
+                w = self.ch_columns(math.floor(float(letters.group(1)))) * cw
             elif text in FRACTIONS:
                 w = int(room * FRACTIONS[text])
             elif pct:
@@ -1645,12 +1693,14 @@ class Layout:
             else:
                 w = self.object_width(given, line, BOX_WIDTH_HINT) or room
             if w > room:
-                self.n.add("M101", f"width={given}: wider than the {room // cw} letters there are, the box takes them",
+                self.n.add("M101", f"width={given}: wider than the {self.said_letters(room // cw)} letters there are, "
+                           "the box takes them",
                            line, "width=full, or less")  # fmt: skip
                 w = room
         least = _box_least(cw)
         if w // cw * cw < least:
-            self.n.add("M101", f"width={given}: a box needs {least // cw} letters (4 inside)", line, BOX_WIDTH_HINT)
+            self.n.add("M101", f"width={given}: a box needs {self.said_letters(least // cw)} letters "
+                       f"({self.said_letters(4)} inside)", line, BOX_WIDTH_HINT)  # fmt: skip
         return max(least, w // cw * cw)
 
     def border_title(self, im: Image.Image, title: str, line: int, top: int, stroke: int, y: int,
@@ -1751,8 +1801,8 @@ class Layout:
         if given is None:
             return 1
         text = str(given).strip().lower().replace(",", ".")
-        if m := COLUMN_CH_RE.fullmatch(text):
-            return math.floor(float(m.group(1)))
+        if m := COLUMN_CH_RE.fullmatch(text):  # letters of the body: as many printer columns as hold them
+            return self.ch_columns(math.floor(float(m.group(1))))
         if re.fullmatch(r"0+(?:\.0*)?(?:mm|px|dots|%)?", text):
             return 0
         dots, _ = self.trial(lambda: self.object_width(given, line, GAP_HINT))  # said below, as gap=
@@ -1771,7 +1821,10 @@ class Layout:
             self.n.add("M101", f"width={given}: values are lowercase", c.line,
                        f"write width={given.lower()} (the column shares what is left until then)")  # fmt: skip
             return None
-        return self.column_units(given, _NativeInk(self), c.line)
+        w = self.column_units(given, _NativeInk(self), c.line)
+        if isinstance(w, int) and COLUMN_CH_RE.fullmatch(given.replace(",", ".")):  # 12ch: the body's letters
+            return self.ch_columns(w)
+        return w
 
     def row_widths(self, asked: list, room: int, gap: int) -> tuple[list[int], int, int]:
         """The letters each column of a row gets: (widths, the gap used, the letters the widths ask for). A share is
@@ -1806,7 +1859,7 @@ class Layout:
         if wrap == "nowrap":
             rows = [list(range(i, min(n, i + most))) for i in range(0, n, most)]
             if len(rows) > 1:
-                self.n.add("L110", f"{n} columns do not fit across {room} letters, even of one letter each: the ones "
+                self.n.add("L110", f"{n} columns do not fit across {self.said_letters(room)} letters, even of one letter each: the ones "
                            f"after column {most} print on new {row}s", line, "fewer columns, or gap=0")  # fmt: skip
             return rows
         rows, cur = [], []
@@ -1832,20 +1885,21 @@ class Layout:
     def row_misfit(self, cols: list[Div], asked: list, idx: list[int], room: int, gap: int,
                    tall: int | None = None) -> str:  # fmt: skip
         """Why these columns do not fit side by side in `room` letters ("" when they do)."""
+        L = self.said_letters  # noqa: N806 - said in the body's letters
         widths, _, need = self.row_widths([asked[i] for i in idx], room, gap)
         between = gap * (len(idx) - 1)  # the gap asked for, as CSS flex-wrap keeps it: one too wide moves a column
         if need + between > room and (need > room or all(asked[i] is None for i in idx)):
             if need <= room:
-                return (f"the gap of {gap} letter{'s' if gap != 1 else ''} between {len(idx)} columns leaves "
-                        f"{max(0, room - between)} of the {room} letters for them")  # fmt: skip
-            return f"the widths ask for {need + between} of the {room} letters"
+                return (f"the gap of {L(gap)} letter{'s' if L(gap) != 1 else ''} between {len(idx)} columns leaves "
+                        f"{L(max(0, room - between))} of the {L(room)} letters for them")  # fmt: skip
+            return f"the widths ask for {L(need + between)} of the {L(room)} letters"
         if need + between > room:
-            return (f"the widths and the gap of {gap} letter{'s' if gap != 1 else ''} ask for {need + between} of "
-                    f"the {room} letters")  # fmt: skip
+            return (f"the widths and the gap of {L(gap)} letter{'s' if L(gap) != 1 else ''} ask for "
+                    f"{L(need + between)} of the {L(room)} letters")  # fmt: skip
         for i, w in zip(idx, widths, strict=True):
             alone = self.row_widths([asked[i]], room, gap)[0][0]  # what it gets on a row of its own
             if not self.content_fits(cols[i], w, alone, tall):
-                return f"{'its' if i == idx[-1] else f'column {i + 1}'} content does not fit in {w} letters"
+                return f"{'its' if i == idx[-1] else f'column {i + 1}'} content does not fit in {L(w)} letters"
         return ""
 
     def content_fits(self, col: Div, w: int, alone: int, tall: int | None = None) -> bool:
@@ -1925,23 +1979,25 @@ class Layout:
         the widths are what the content needs (length=auto), so the content is what asks for too much."""
         widths, g, need = self.row_widths(asked, room, gap)
         n = len(asked)
+        L = self.said_letters  # noqa: N806 - said in the body's letters
         if g < gap:
-            said = f"gap={a.kv['gap']}" if "gap" in a.kv else "the gap (1 letter, the default)"
-            self.n.add("M101", f"{said}: no room for it between {n} columns in {room} letters, {g} used", line,
+            one = f"{L(1)} letter{'s' if L(1) != 1 else ''}"
+            said = f"gap={a.kv['gap']}" if "gap" in a.kv else f"the gap ({one}, the default)"
+            self.n.add("M101", f"{said}: no room for it between {n} columns in {L(room)} letters, {L(g)} used", line,
                        "a smaller gap=, or fewer columns")  # fmt: skip
         part = sum(w for w in asked if isinstance(w, float))
         if need + g * (n - 1) > room and content and part > 1:
             self.n.add("M101", f"the columns' % widths add up to {part:.0%}, more than the label: each narrowed to "
-                       f"{' + '.join(map(str, widths))}", line, "smaller % widths: 100% at most")  # fmt: skip
+                       f"{' + '.join(str(L(w)) for w in widths)}", line, "smaller % widths: 100% at most")  # fmt: skip
         elif need + g * (n - 1) > room and content:
-            self.n.add("M101", f"the columns' content needs {need + g * (n - 1)} letters, more than the "
-                       f"{TURNED_MOST_MM} mm ({room} letters) a label can have: each narrowed to "
-                       f"{' + '.join(map(str, widths))}", line, "less text or smaller sizes"
+            self.n.add("M101", f"the columns' content needs {L(need + g * (n - 1))} letters, more than the "
+                       f"{TURNED_MOST_MM} mm ({L(room)} letters) a label can have: each narrowed to "
+                       f"{' + '.join(str(L(w)) for w in widths)}", line, "less text or smaller sizes"
                        + ("" if self.wrapping else ", or wrap=wrap for a label of its own"))  # fmt: skip
         elif need + g * (n - 1) > room and any(w is not None for w in asked):
             move = "" if self.wrapping else f", or wrap=wrap to move a column that does not fit to a new {row}"
-            self.n.add("M101", f"the columns' widths ask for {need + g * (n - 1)} of the {room} letters: each "
-                       f"narrowed to {' + '.join(map(str, widths))}", line, "smaller width=" + move)  # fmt: skip
+            self.n.add("M101", f"the columns' widths ask for {L(need + g * (n - 1))} of the {L(room)} letters: each "
+                       f"narrowed to {' + '.join(str(L(w)) for w in widths)}", line, "smaller width=" + move)  # fmt: skip
         return widths, g
 
     def column_row(self, cols: list[Div], asked: list, aligns: list[str], indent: int, room: int, gap: int,
@@ -2502,7 +2558,7 @@ class Layout:
         cannot = units * lo > self.W  # even the smallest module that scans would not fit the paper
         less = f"less data or ecc=L (module {lo} would not fit the paper)"
         if self.within:  # squeezed in a column: the room is the column's
-            need = -(-units * lo // self.p.cell[0])
+            need = -(-units * lo // self.letter())  # the body's letters, as width=12ch counts them
             less = f"a wider {self.within}: module {lo} needs {need} letters; or " + (
                 "less data" if self.wrapping else "wrap=wrap, less data"
             )

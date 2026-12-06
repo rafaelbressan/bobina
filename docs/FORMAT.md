@@ -94,12 +94,12 @@ Pandoc syntax: `.class`, `key=value`, `key="quoted value"`. They go:
 | `size=` | §5 | ✓ |
 | `font=` | a role, alias or family name (§4) | ✓ |
 | `align=` | same as the alignment classes | ✓ |
-| `rotate=` | clockwise, like CSS: `90`, `180`, `270` exact; other angles allowed (nudge `B102`); always raster | ✓ |
+| `rotate=` | clockwise, like CSS: `90`, `180`, `270` exact; other angles too (`B102`); always raster | ✓ |
 | `render=raster\|native` | force how a block is printed (text blocks and QR codes) | ✓ |
 | `thickness=` | divider stroke in dots (minimum 2, nudge `B101`) | ✓ |
-| `leading=` | space between lines (tables too): `leading=18` dots, `18px` or `2mm`. Printer font: line height + N (`ESC 3`) | ✓ |
+| `leading=` | space between lines (tables too): `18` dots, `18px`, `2mm`. Printer font: line height + N (`ESC 3`) | ✓ |
 | `tracking=` | extra space after each character, in dots (≤ 32). Printer font: `ESC SP n`, ×2 at 2× width (not on the MTP-II: `native.tracking_unscaled_at`) | ✓ |
-| `indent=` | left indent: `indent=4` columns, or `indent=3mm` / `24px`; wrapped lines stay aligned | ✓ |
+| `indent=` | left indent: `indent=4` letters of the block's font, `3mm`, `24px`; wrapped lines align | ✓ |
 
 Unknown classes or keys, and those a block does not take (`leading=` on a table), give `M101`: ignored.
 
@@ -153,8 +153,8 @@ Named sizes are **physical**; the profile converts them with its `dpi`:
 | `title` | 5 mm | 40 px | 59 px | 2×2 |
 | `huge` | 8 mm | 64 px | 94 px | 3×3 |
 
-Exact sizes: `size=20px` or `size=3mm` (raster fonts; the printer font uses the nearest multiplier, `F303`) and
-printer multipliers `size=2x`, `size=1x2` (width × height; above 4× prints jagged).
+Exact sizes: `size=20px` or `size=3mm` (raster fonts; printer font: nearest multiplier, `F303`) and multipliers
+`size=2x`, `size=1x2` (width × height; above 4× jagged), of the body's size when it is a raster font.
 
 ## 6. Objects (fenced blocks)
 
