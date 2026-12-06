@@ -1304,8 +1304,11 @@ class Layout:
             a = Attrs(a.classes, {k: v for k, v in a.kv.items() if k not in typed})
         self.idle(a, b.line, DIVIDER_TAKES, "on a drawn divider", DIVIDER_HINT)
         style = next((s for s in DIVIDER_STYLES if b.attrs.has(s)), "solid")
-        t = int(b.attrs.kv.get("thickness", 2))
-        if t < int(self.p.get("raster.min_stroke_dots", 2)):
+        given = str(b.attrs.kv.get("thickness", 2))
+        t = int(given) if given.isdigit() else 2
+        if not given.isdigit():
+            self.n.add("M101", not_a_value("thickness", given, "2 dots, the default"), b.line, "dots: thickness=3")
+        elif t < int(self.p.get("raster.min_stroke_dots", 2)):
             self.n.add("B101", f"divider thickness {t} prints broken", b.line, "use thickness=2")
         return BitmapRow(imaging.divider(self.W, style, t), b.line, "divider")
 
@@ -1314,7 +1317,7 @@ class Layout:
         a line of text in the block's font: font= and size= on it, else the body's. How many fit is found by laying
         the line out, so any font, size, tracking=, indent= or quote bar counts."""
         a, line = b.attrs, b.line
-        given = str(a.kv["char"])
+        given = self.text(str(a.kv["char"]))  # a value from data: its text
         chars = _characters(given)
         ch = next((c for c in chars if not c.isspace()), "")
         if len(chars) != 1 or not ch:

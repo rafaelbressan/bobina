@@ -65,6 +65,13 @@ def test_longer_than_the_text_or_eight_or_more_says_it(src):
     assert [n.code for n in parsed(src)[1]] == ["M108"]
 
 
+def test_the_lines_above_it_are_counted_in_the_title():
+    doc, notes = parsed("SHOP {.center}\nCUPOM: 00000\n================================\n")
+    assert isinstance(doc.blocks[0], Heading)
+    (n,) = notes
+    assert n.line == 3 and n.message == 'a line of "=" under "CUPOM: 00000" made a title of it and the 1 line above'
+
+
 def test_with_a_blank_line_the_equals_print_as_written():
     res = build("CUPOM: 00000\n\n================================\n")
     assert lines(res) == ["CUPOM: 00000", "=" * 32] and not said(res, "M108")
@@ -120,6 +127,28 @@ def test_four_or_more_in_a_row_on_a_line_are_text(src):
 def test_three_spaced_or_with_braces_stay_a_divider(src):
     doc, notes = parsed(src)
     assert kinds(doc) == ["Divider"] and not notes
+
+
+def test_asterisks_with_braces_are_a_divider_only_when_the_braces_say_divider():
+    doc, notes = parsed("**** {.center}\n")
+    assert kinds(doc) == ["Paragraph"] and doc.blocks[0].attrs.has("center")
+    assert text_of(doc.blocks[0]) == "****" and [n.code for n in notes] == ["M106"]
+    for src in ("***** {.dashed}\n", "**** {thickness=3}\n", '**** {char="*"}\n'):
+        assert kinds(parsed(src)[0]) == ["Divider"], src
+
+
+def test_a_star_then_a_run_is_still_a_divider_not_a_list():
+    assert kinds(parsed("* ****\n")[0]) == ["Divider"]
+
+
+def test_m108_quotes_the_title_without_its_list_marker():
+    (n,) = parsed("1. x\n   --------\n")[1]
+    assert n.message == 'a line of "-" under "x" made it a title'
+
+
+def test_a_thickness_that_is_not_a_number_says_so():
+    (n,) = said(build("--- {thickness=x}\n"), "M101")
+    assert n.message == "thickness=x is not a value it takes: 2 dots, the default"
 
 
 def test_with_literal_asterisks_off_a_line_of_them_is_a_divider():
@@ -183,6 +212,11 @@ def test_char_fills_a_box_and_a_quote():
     assert ["".join(c.ch for c in r.cells) for r in row.box.rows] == ["=" * 30]
     quoted = lines(build('> --- {char="="}\n'))
     assert quoted == ["│ " + "=" * 30]
+
+
+def test_char_from_a_value():
+    res = build('--- {char="{{ c }}"}\n', fields={"c": "="})
+    assert lines(res) == ["=" * 32] and not said(res, "M101")
 
 
 def test_char_any_unicode():

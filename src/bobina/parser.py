@@ -193,12 +193,13 @@ STAR_QUOTE = re.compile(rf"\*{{{STAR_RUN},}}(?:[^*]*?\*{{{STAR_RUN},}})?")  # a 
 _LITERAL_STARS: contextvars.ContextVar[bool] = contextvars.ContextVar("bobina_literal_stars", default=True)
 
 
-STAR_LINE = re.compile(rf"[* \t]*\*{{{STAR_RUN},}}[* \t]*")  # a line of asterisks with 4+ in a row: text, not a rule
+STAR_LINE = re.compile(rf"\*{{{STAR_RUN},}}[* \t]*")  # a line of asterisks starting with 4+ in a row: text
+DIVIDER_SAYS = frozenset({"solid", "dashed", "dotted", "double", "wavy", "cut"})  # classes only a divider reads
 
 
 def _hr_rule(state, start: int, end: int, silent: bool) -> bool:
     """CommonMark's thematic break, except a line of asterisks with four or more in a row while literal_asterisks
-    is on: those print as written, as everywhere else (***, * * * stay a divider)."""
+    is on: those print as written, as everywhere else (***, * * *, * **** stay a divider: the last is no list)."""
     pos, stop = state.bMarks[start] + state.tShift[start], state.eMarks[start]
     if _LITERAL_STARS.get() and STAR_LINE.fullmatch(state.src[pos:stop]):
         return False
@@ -208,12 +209,17 @@ def _hr_rule(state, start: int, end: int, silent: bool) -> bool:
 def _divider_rule(state, start: int, end: int, silent: bool) -> bool:
     """A divider line with {…} after it (--- {.double}) is a divider wherever it is, right under text or under
     another one too: CommonMark would make it a line of the paragraph, printed as text. Its {…} goes in the
-    token's info."""
+    token's info. Four or more asterisks print as written (literal_asterisks) unless the {…} says divider: a line
+    style, thickness= or char= (**** {.center} is centred asterisks, ***** {.dashed} a dashed line)."""
     if state.is_code_block(start):
         return False
     pos, stop = state.bMarks[start] + state.tShift[start], state.eMarks[start]
     m = DIVIDER_RE.match(state.src[pos:stop])
-    if not m or parse_attrs(m.group(1)) is None:
+    a = parse_attrs(m.group(1)) if m else None
+    if a is None:
+        return False
+    says = a.classes & DIVIDER_SAYS or {"thickness", *DIVIDER_KEYS} & set(a.kv)
+    if _LITERAL_STARS.get() and STAR_LINE.match(state.src[pos:stop]) and not says:
         return False
     if silent:
         return True
@@ -1132,7 +1138,7 @@ def _underlined(n, src: list[str], ln: int, nudges: Nudges) -> None:
     Title / ===== written on purpose says nothing."""
     if n.markup not in ("=", "-") or not n.map or not 2 <= n.map[1] <= len(src):
         return
-    under, above = (re.sub(r"^[\s>]*", "", src[i]).strip() for i in (n.map[1] - 1, n.map[1] - 2))
+    under, above = (ROW_PREFIX.sub("", src[i]).strip() for i in (n.map[1] - 1, n.map[1] - 2))  # no > - 1.
     above = ATTR_TAIL.sub("", above).strip()
     if not above:
         return
@@ -1140,7 +1146,9 @@ def _underlined(n, src: list[str], ln: int, nudges: Nudges) -> None:
         return
     said = above if len(above) <= 24 else above[:23] + "…"
     rule = 'a line of "="' if n.markup == "=" else "a drawn divider"
-    nudges.add("M108", f'a line of "{n.markup}" under "{said}" made it a title', ln + n.map[1] - n.map[0] - 1,
+    above_n = n.map[1] - 1 - n.map[0]  # every line of the paragraph above it is the title
+    made = "it a title" if above_n == 1 else f"a title of it and the {above_n - 1} line{'s' * (above_n > 2)} above"
+    nudges.add("M108", f'a line of "{n.markup}" under "{said}" made {made}', ln + above_n,
                f'leave a blank line before it for {rule} (or --- {{char="{n.markup}"}})')  # fmt: skip
 
 
