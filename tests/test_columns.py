@@ -559,3 +559,16 @@ def test_the_rule_paper_strip_builds_and_only_notes_what_is_untested():
     strip = Path(__file__).resolve().parents[1] / "docs" / "printers" / "strips" / "column-rules.bob.md"
     res = build(strip.read_text(encoding="utf-8"))
     assert set(codes(res)) == {"P301"} and len(rows_of_columns(res)) == 4
+
+
+def test_a_rule_with_no_gap_is_not_drawn_over_the_letters():
+    res = build(cols("A" * 16, "B" * 16, opts="rule=solid gap=0"))
+    assert any("no gap between the columns, so no line" in m for m in said(res, "M101"))
+    (row,) = rows_of_columns(res)
+    assert "column-rules" not in row.untested and row.columns.rule == ""
+
+
+def test_the_default_gap_is_one_letter_of_the_body():
+    doc = '---\nfonts: {body: "Atkinson Hyperlegible"}\nsize: 28px\n---\n\n'
+    plain, one = build(doc + cols("A", "B")), build(doc + cols("A", "B", opts="gap=1ch"))
+    assert spans(rows_of_columns(plain)[0]) == spans(rows_of_columns(one)[0])

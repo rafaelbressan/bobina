@@ -591,7 +591,8 @@ class Layout:
 
     def said_letters(self, columns: int) -> int:
         """Printer columns as the body's letters, for a message that counts letters (the inverse of ch_columns)."""
-        return columns * self.p.cell[0] // self.letter()
+        n = round(columns * self.p.cell[0] / self.letter())
+        return max(1, n) if columns > 0 else n
 
     def raster_px(self, size, base: int, fallback: int, line) -> int:
         """size= of text drawn in a raster font, in dots. In a document whose body is a raster font, a multiplier
@@ -1932,25 +1933,34 @@ class Layout:
             self.n.add("B101", f"column rule thickness {t} prints broken", line, "use thickness=2")
         return style, max(1, t)
 
-    def draw_rules(self, im: Image.Image, views: list[Column], rule: tuple[str, int] | None, top: int = 0,
-                   tall: int = 0) -> None:  # fmt: skip
+    def draw_rules(self, im: Image.Image, views: list[Column], rule: tuple[str, int] | None, at: int,
+                   top: int = 0, tall: int = 0) -> bool:  # fmt: skip
         """The rule between columns (`views`: where each is, left to right): a line in the middle of each gap,
-        `tall` dots from `top` (0: the whole of `im`: across a turned label), dashed and dotted as a divider is."""
+        `tall` dots from `top` (0: the whole of `im`: across a turned label), dashed and dotted as a divider is.
+        Columns with no gap between them (gap=0, or none left) get no line: it would cross their letters (M101,
+        said at line `at`). Whether a line was drawn."""
         if not rule:
-            return
+            return False
         style, t = rule
         tall = tall or im.height - top
         line = ImageOps.invert(imaging.divider(tall, style, t, pad=0).rotate(90, expand=True).convert("L"))
-        cw = self.p.cell[0]
+        cw, drawn = self.p.cell[0], False
         for before, after in itertools.pairwise(views):
-            im.paste(0, ((before.left * cw + before.inner + after.left * cw) // 2 - t // 2, top), line)
+            end, start = before.left * cw + before.inner, after.left * cw
+            if start - end < t:
+                self.n.add("M101", f"rule={style}: no gap between the columns, so no line (it would cross their "
+                           "letters)", at, "gap=1ch or more makes room for it")  # fmt: skip
+                continue
+            im.paste(0, ((end + start) // 2 - t // 2, top), line)
+            drawn = True
+        return drawn
 
     def column_gap(self, a: Attrs, line: int) -> int:
         """gap= on columns, in whole letters: 1ch (the default), 0, 2ch; 3mm, a % of the paper and dots as the
         nearest whole letters."""
         given = a.kv.get("gap")
         if given is None:
-            return 1
+            return self.ch_columns(1)  # 1ch, as gap=1ch
         text = str(given).strip().lower().replace(",", ".")
         if m := COLUMN_CH_RE.fullmatch(text):  # letters of the body: as many printer columns as hold them
             return self.ch_columns(math.floor(float(m.group(1))))
@@ -1959,7 +1969,7 @@ class Layout:
         dots, _ = self.trial(lambda: self.object_width(given, line, GAP_HINT))  # said below, as gap=
         if dots is None:
             self.n.add("M101", not_a_value("gap", given, "a gap of one column"), line, GAP_HINT)
-            return 1
+            return self.ch_columns(1)
         return round(dots / self.p.cell[0])
 
     def column_width(self, c: Div) -> int | float | None:
@@ -2190,12 +2200,12 @@ class Layout:
                 keep, darks = keep + _moved(k, x, y), darks + _moved(dk, x, y)
             views.append(Column(rows, w * cw, x // cw, max(0, y), va))
             x += (w + g) * cw
-        self.draw_rules(full, views, rule, top, tall)  # as tall as the columns' ink: their text, not its leading
+        ruled = self.draw_rules(full, views, rule, line, top, tall)  # as tall as the columns' ink, not its leading
         full = self.draw_bars(full, indent, 0)
         marks = {u for rows, *_ in parts for r in rows if isinstance(r, BitmapRow) for u in r.untested} | {"columns"}
-        marks |= {"column-rules"} if rule and len(views) > 1 else set()
+        marks |= {"column-rules"} if ruled else set()
         lead = "".join(c.ch for c in self.lead(indent))
-        view = Columned(views, lead, rule=rule[0] if rule else "")
+        view = Columned(views, lead, rule=rule[0] if ruled and rule else "")
         spans = tuple((y + a, y + b, k) for (*_, codes), y in zip(parts, ys, strict=True) for a, b, k in codes)
         return [BitmapRow(_bw(full), line, "columns", untested=tuple(sorted(marks)), columns=view, code_spans=spans,
                           keep=keep, dark=darks), *raws]  # fmt: skip
@@ -2386,13 +2396,13 @@ class Layout:
                 x += (w + g) * cw
             if out:
                 out += self.between_labels(line)
-            self.draw_rules(canvas, views, rule)
+            ruled = self.draw_rules(canvas, views, rule, line)
             marks = {u for bands in stacks for rows, *_ in bands for r in rows if isinstance(r, BitmapRow)
                      for u in r.untested} | {"columns", "turned-columns"}  # fmt: skip
-            marks |= {"column-rules"} if rule and len(views) > 1 else set()
+            marks |= {"column-rules"} if ruled else set()
             turned = canvas.rotate(-90, expand=True)  # clockwise, like a turned table: the top goes to the right
             view = Columned(views, "", turned=True, lines=round(tall / self.em.row_height(TextRow([Cell(" ")]))),
-                            rule=rule[0] if rule else "")  # fmt: skip
+                            rule=rule[0] if ruled and rule else "")  # fmt: skip
             spans = _turned_spans([s for bands in stacks if b < len(bands) for s in bands[b][2]], turned.height, 90)
             out.append(BitmapRow(_bw(turned), line, "columns", untested=tuple(sorted(marks)), columns=view,
                                  code_spans=spans))  # fmt: skip
@@ -2562,7 +2572,8 @@ class Layout:
         their places among each other; indent= moves it in, in letters of its font. A line wider than the room
         wraps (L103). What else it is given does nothing (M101)."""
         a, line = f.attrs, f.line
-        self.idle(a, line, PRE_TAKES, "on a ```text block", PRE_HINT)
+        if f.kind in ("", "text", "txt", "plain"):  # another language: M102 says it prints as text already
+            self.idle(a, line, PRE_TAKES, "on a ```text block", PRE_HINT)
         align = a.kv.get("align") or next((x for x in ("center", "right", "left") if a.has(x)), "left")
         if align not in ("left", "center", "right"):
             self.n.add("M101", not_a_value("align", align, "left, the default"), line, "left, center or right")
@@ -2606,7 +2617,7 @@ class Layout:
                 piece, rest, w = [], [], 0
                 for i, c in enumerate(cells):
                     cw = columns([c])
-                    if w + cw > cap:
+                    if w + cw > cap and piece:  # a wide letter on a line of one column: alone, never lost
                         rest = cells[i:]
                         break
                     piece.append(c)

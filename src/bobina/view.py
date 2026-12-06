@@ -266,6 +266,8 @@ def box_lines(b, profile, color: bool = False, dark: bool = False) -> list[str]:
     left = (b.cols - 2 - sub.columns) // 2  # a thick frame takes two letters each side: the content in the middle
     lead = b.lead + " " * (b.left - len(b.lead))
     title = f" {b.title} " if b.title else ""
+    while len(title) > 3 and sum(2 if is_wide(c) else 1 for c in title) > room:  # a title in a smaller font than the
+        title = title[:-3].rstrip() + "… "  # printer's holds more letters than the frame's columns: cut with …
     run = room - sum(2 if is_wide(c) else 1 for c in title)
     marks = (f" ↻ box printed turned {b.turned:g}° ", f" ↻ {b.turned:g}° ", "↻")  # the longest that fits the box
     mark = next((m for m in marks if len(m) <= room + 2), "↻")

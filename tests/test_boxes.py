@@ -504,3 +504,10 @@ def test_band_and_inside_titles_take_the_title_font():
 def test_a_border_title_in_another_script_takes_that_scripts_font():
     res = build('---\nfonts: {body: "IBM Plex Mono"}\n---\n\n::: {.box title="café ☕"}\nx\n:::\n')
     assert "F302" not in codes(res) and boxes(res)[0].box.title == "café ☕"
+
+
+def test_the_view_cuts_a_title_drawn_narrower_than_the_frames_columns():
+    res = build('---\nfonts: {body: Terminus}\nsize: 16px\n---\n\n::: {.box width=16ch title="A long receipt title"}'
+                "\nx\n:::\n")  # fmt: skip
+    top, side = seen(res)[1].rstrip(), seen(res)[2].rstrip()
+    assert len(top) == len(side)  # the top line as wide as the sides

@@ -106,3 +106,9 @@ def test_a_squeezed_qr_says_the_letters_of_the_body_it_needs():
     body = [m for m in [n.suggestion for n in build(TERMINUS_12 + doc).nudges if n.code == "Q103"]]
     need = int(native[0].split("needs ")[1].split()[0])
     assert f"needs {need * 2} letters" in body[0]  # Terminus 12px: two letters to a printer column
+
+
+def test_a_letter_count_in_a_message_is_never_zero():
+    res = build('---\nfonts: {body: "Atkinson Hyperlegible"}\nsize: 40px\n---\n\n' + ":::: {.columns}\n"
+                + "".join(f"::: {{.column}}\n{k}\n:::\n" for k in range(40)) + "::::\n")  # fmt: skip
+    assert not [m for n in res.nudges for m in (n.message,) if " 0 letters" in m]

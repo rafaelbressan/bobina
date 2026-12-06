@@ -163,3 +163,17 @@ def test_a_blank_first_line_keeps_the_views_grid_and_an_indent_past_the_paper_st
     res = build(fence("{font=Terminus size=12px .right}", "\n   x\n") + "\nx {font=Terminus size=12px indent=999}\n")
     lines = view.lines(res.rows, res.profile)
     assert len(lines[0]) == 64 and next(ln for ln in lines if "x" in ln).rstrip().endswith("x")
+
+
+# --- review fixes ------------------------------------------------------------------------------------------------
+
+
+def test_a_wide_letter_on_a_line_of_one_column_goes_alone_and_never_hangs():
+    for info in ("{indent=40}", "{size=4x indent=7}"):
+        res = build(fence(info, "日本\n"))
+        assert len([r for r in res.rows if isinstance(r, TextRow)]) == 2, info  # one letter a line, none lost
+
+
+def test_another_language_says_m102_only():
+    res = build("```chart {width=half}\na\n```\n")
+    assert said(res, "M102") and not said(res, "M101")
