@@ -309,6 +309,12 @@ class Layout:
         self.img = img if isinstance(img, dict) else {}
         fonts = meta.get("fonts") or {}
         self.fonts = {**rasterfont.DEFAULT_ROLES, **(fonts if isinstance(fonts, dict) else {})}
+        if UNIT_RE.match(self.size) and self.family(self.fonts.get("body", "native")).lower() == "native":
+            # size: 12px and no body font: the printer font has no 12px, so the whole document is drawn in Terminus
+            self.fonts["body"] = "Terminus"
+            nudges.add("F303", f"size: {self.size} in the front matter: the printer font has no {self.size}, the text "
+                       f"is drawn in Terminus {self.size}", doc.meta_lines.get("size"),
+                       "fonts: {body: …} draws it in another font; size: normal keeps the printer font")  # fmt: skip
         self._judged: set = set()
         self._tested: dict = {}  # (family, px, bold) -> whether the font was tested (rasterfont.judge)
         self.font_said: dict = {}  # (code, family…) -> (message, first line, hint): F210, F211 said once at the end
@@ -1066,9 +1072,8 @@ class Layout:
         if fam is not None:
             named = {1: "title", 2: "large", 3: "normal"}.get(level) if role == "title" else None
             fallback = rasterfont.px_for(named or self.size, self.p, 20)  # an unreadable size= falls back to it
-            if attrs.kv.get("size"):  # 2x: twice the body (a heading's too, as the printer font's 2x is)
-                base = rasterfont.px_for(self.size, self.p, 20)
-                px = self.raster_px(attrs.kv["size"], base, fallback, line)
+            if attrs.kv.get("size"):  # 2x: twice the size the block has without it (a heading's, the body's)
+                px = self.raster_px(attrs.kv["size"], fallback, fallback, line)
             else:
                 px = rasterfont.px_for(named or self.size, self.p, fallback, self.n, line)
             own = self.family(attrs.kv.get("font") or self.fonts.get(role, "native")).lower() != "native"

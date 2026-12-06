@@ -151,8 +151,9 @@ Named sizes are **physical**; the profile converts them with its `dpi`:
 | `title` | 5 mm | 40 px | 59 px | 2×2 |
 | `huge` | 8 mm | 64 px | 94 px | 3×3 |
 
-Exact sizes: `size=20px` or `size=3mm` (raster fonts; printer font: nearest multiplier, `F303`) and multipliers
-`size=2x`, `size=1x2` (width × height; above 4× jagged), of the body's size when it is a raster font.
+Exact sizes: `size=20px` or `size=3mm` (raster fonts; printer font: nearest multiplier, `F303`; `size: 12px` in the
+front matter with no body font: Terminus) and multipliers `size=2x`, `size=1x2` (above 4× jagged), of the block's own
+size in a raster font.
 
 ## 6. Objects (fenced blocks)
 
