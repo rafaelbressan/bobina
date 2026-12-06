@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import contextlib
 import functools
+import itertools
 import math
 import re
 import unicodedata
@@ -25,6 +26,8 @@ PAY_HINT = 'write ```pay {scheme=pix to="your key" name="Shop" city="Rio" amount
 # CLDR dates/currencies use no-break and narrow spaces ("6:44\u202fPM", "R$\u00a04,50"): the printer font has
 # no glyph for them, so the whole line would become an image. They print as a plain space.
 SPACES = str.maketrans({c: " " for c in "\u00a0\u2007\u2009\u202f\u2002\u2003\u205f"})
+NBSP = "\u00a0\u2007\u202f"  # non-breaking spaces: at the start of a line they are kept (an indent), never dropped
+KEPT = "\u00a0"  # one of them on its way through the wrap (a letter there, never a gap): a space once wrapped
 CTRL = re.compile(r"[\x00-\x08\x0b-\x1f\x7f-\x9f]")  # never let text carry printer commands
 SIZE_RE = rasterfont.SIZE_RE
 UNIT_RE = re.compile(r"^(\d+(?:\.\d+)?)(px|mm)$")
@@ -64,15 +67,21 @@ BOX_HINT = (
     ".right .shade .invert corner=chamfer|round|pill radius= (docs/guides/layout.md)"
 )
 BOX_WIDTH_HINT = "full, half, third, 50%, 30mm or 16ch (letters)"
-COLUMNS_TAKES = (frozenset({"columns", "flip"}),
-                 frozenset({"wrap", "valign", "gap", "rotate", "id", "orientation", "length"}))  # fmt: skip
+COLUMNS_TAKES = (frozenset({"columns", "flip", "divided"}),  # .divided: said by column_rule
+                 frozenset({"wrap", "valign", "gap", "rotate", "id", "orientation", "length", "rule",
+                            "thickness"}))  # fmt: skip
 COLUMN_TAKES = (frozenset({"column"}), frozenset({"width", "valign", "id"}))
 COLUMNS_HINT = (":::: {.columns wrap=nowrap|wrap|wrap-reverse valign=top|middle|bottom gap=1ch "
-                "orientation=horizontal|vertical length=72mm} holds the columns "
+                "rule=solid|dashed|dotted orientation=horizontal|vertical length=72mm} holds the columns "
                 "(docs/guides/layout-columns.md)")  # fmt: skip
+RULES = ("solid", "dashed", "dotted")  # rule= on columns: a line between them, as a divider draws it
+RULE_HINT = "rule=solid, rule=dashed or rule=dotted draws a line in the middle of each gap (thickness=3: dots)"
 TURNED_LENGTH_MM = 72  # orientation=vertical on columns: a label this long along the roll, unless length= says
 TURNED_MOST_MM = 300  # … and never longer than this (length=auto too: a column's content measured up to it)
 LENGTH_HINT = "72mm (the default), 7.2cm, 575 (dots) or auto (as long as the columns' content needs)"
+PRE_TAKES = (frozenset({"left", "center", "right", "flip"}),
+             frozenset({"font", "size", "align", "indent", "rotate", "id"}))  # ```text  # fmt: skip
+PRE_HINT = "```text takes font=, size=, .center, .right and indent= (docs/FORMAT.md §6.6)"
 CODE_KINDS = frozenset({"qr", "barcode", "datamatrix", "pdf417"})  # rows a turned label never resamples (fit_label)
 LABEL_GAP_MM = 3  # between two turned labels, each side of the dashed line that parts them (between_labels)
 BAR_MIN_DOTS = 40  # a barcode fitted to a turned label keeps bars this tall (5 mm), else Q108: on paper 18/11, a
@@ -337,6 +346,22 @@ class Layout:
         s = RESERVED_CHARS.sub("", s)  # a placeholder a template cut in two: never printed as a glyph
         return CTRL.sub("", s.replace("\t", "    ")).translate(SPACES)
 
+    def kept_text(self, s: str, start: bool) -> tuple[str, bool]:
+        """text(), the non-breaking spaces at the start of a line (`start`: s starts one) kept as KEPT: Markdown
+        drops a line's leading spaces, so &nbsp; indents a line by hand (a card slip's own layout). Returns the text
+        and whether its end is still the start of a line."""
+        if self.r is not None:
+            s = self.r.resolve(s)
+        s = CTRL.sub("", RESERVED_CHARS.sub("", s).replace("\t", "    "))
+        out = []
+        for ch in s:
+            if ch in NBSP:
+                out.append(KEPT if start else " ")
+                continue
+            start = ch == "\n" or (start and ch == " ")
+            out.append(ch.translate(SPACES))
+        return "".join(out), start
+
     def scale_for(self, size: str | None, line: int, fallback: tuple[int, int] | None = None,
                   span: bool = False) -> tuple[int, int]:  # fmt: skip
         """A size= as printer-font multipliers (width, height). A multiplier GS ! cannot take (0x, 9x): M101 and
@@ -385,12 +410,15 @@ class Layout:
         """Runs -> cells; None marks a forced line break. sized(run): the GS ! size of a span's own size= (None:
         the line's), kept on each of its cells."""
         out: list[Cell | None] = []
+        start = True  # at the start of a line: a non-breaking space there is kept (kept_text)
         for r in runs:
             if r.text == "\n":
                 out.append(None)
+                start = True
                 continue
             own = sized(r) if sized and r.size else None
-            for ch in self.text(r.text):
+            text, start = self.kept_text(r.text, start)
+            for ch in text:
                 if ch == "\n":
                     out.append(None)
                     continue
@@ -651,9 +679,11 @@ class Layout:
         leading: int | None = None,
         indent_dots: int = 0,
         printer: tuple[int, int] | None = None,
+        cuts: bool = True,
     ) -> list:
         """printer: the printer-font size this line stands for (a line drawn whole: Thai, Hebrew…), drawn evenly at
-        its height: its white text is made bold as at that size (a 1x2 line as its 24 dots, as a native one)."""
+        its height: its white text is made bold as at that size (a 1x2 line as its 24 dots, as a native one).
+        cuts: a word cut to fit the line is said (L101); preformatted text says its long lines itself (L103)."""
         toks: list = []
         fallback = rasterfont.resolve("DejaVu Sans").path
         context = "".join(r.text for r in runs)  # Han next to kana is Japanese (scriptfonts.packs_for)
@@ -667,9 +697,11 @@ class Layout:
                 return self.p.invert_bold(rpx * min(w, h) // h), f"{w}x" if w == h else f"{w}x{h}"
             return self.p.invert_bold(rpx), f"{rpx}px"
 
+        start = True  # at the start of a line: a non-breaking space there is kept (kept_text)
         for r in runs:
             if r.text == "\n":
                 toks.append(rasterfont.Tok("", fallback, px, brk=True))
+                start = True
                 continue
             rfam = self.family(r.font) if r.font else (self.family("code") if r.mono else fam)
             if rfam.lower() == "native":
@@ -687,7 +719,7 @@ class Layout:
             path = self.font_path(rfam, b, rpx, line)
             if heavy and "bold" not in path.lower():  # a synthetic bold (the printer font's look): drawn a dot taller
                 self.untested.add("inverted-bold")  # (rasterfont.draw_tok), not tested on paper
-            text = self.text(r.text)
+            text, start = self.kept_text(r.text, start)
             for piece in re.split(r"( +|\n)", text):
                 if not piece:
                     continue
@@ -708,7 +740,7 @@ class Layout:
                 for k, (txt, pth) in enumerate(parts):
                     toks.append(
                         rasterfont.Tok(
-                            txt,
+                            txt.replace(KEPT, " "),  # a kept indent: drawn as spaces, never dropped as one
                             pth,
                             rpx,
                             bold=b,
@@ -717,7 +749,7 @@ class Layout:
                             strike=r.strike or extra.get("strike", False),
                             invert=r.invert,
                             heavy=heavy,
-                            space=txt.isspace(),
+                            space=txt.isspace() and KEPT not in txt,
                             glue=k > 0,  # the parts of one word stay on one line
                             icon=icons.name_of(txt) or "" if len(txt) == 1 else "",
                         )
@@ -766,6 +798,8 @@ class Layout:
             return []
 
         def split(word, room):  # a word wider than the line, cut: its width in columns of its font (its digit)
+            if not cuts:
+                return
             t = next((t for t in word if not t.icon), word[0])
             cols = room * 10 // max(1, replace(t, text="0" * 10, icon="", italic=False).width())  # no slant
             name = f"{fam} {t.px}px"  # the block's font: a word in a run of another font= is rare
@@ -781,16 +815,30 @@ class Layout:
         im, texts = rasterfont.render_block(
             toks, self.W, align, leading, pimg, indent * self.p.cell[0] + indent_dots, rtl=rtl, split=split
         )
+        small = self.smaller_font(toks)
+        grid = self.W // max(1, rasterfont.letter_width(toks)) if small else 0  # its letters across the paper
+        step = self.W / grid if grid else self.p.cell[0]  # dots of one letter in the views
+        bars = any(c.ch == QUOTE_BAR for c in self.lead(indent))  # (view_with_bars shows the quote's gutter)
+        moved = indent_dots + (0 if bars else indent * self.p.cell[0])
+        placed = align in ("left", "justify") or bars  # the views place the line where the paper has it; centred
+        # and right lines after a quote's bar too, never the bar with them (else the views align them)
+
+        def lead(t: list) -> list[Cell]:
+            if rtl or not placed:
+                return []
+            free = room - sum(x.width() for x in t)
+            return [Cell(" ")] * round((moved + {"center": free // 2, "right": free}.get(align, 0)) / step)
+
         view_rows = [
             TextRow(
-                self.view_with_bars(self.view_cells(t, room), indent, rtl),
+                self.view_with_bars([*lead(t), *self.view_cells(t, room)], indent, rtl),
                 (1, 1),
-                "left" if align == "justify" else align,
+                "left" if placed and not rtl else align,
                 line,
             )  # fmt: skip
             for t in texts
         ]
-        wide = self.smaller_font(toks) and any(r.columns() > self.cols for r in view_rows)  # the views widen
+        wide = small and any(r.columns() > self.cols for r in view_rows)  # the views widen
         tiny = px < int(self.p.get("raster.invert_min_px", 20))
         if (attrs.has("invert") or self.dark) and (tiny or light):  # white on black, in its own band or in an
             # inverted box: bold below raster.invert_bold_below_px (F206), not above it (a light face closes up)
@@ -803,8 +851,8 @@ class Layout:
             band.paste(im.convert("L"), (0, m))
             band = self.draw_bars(band, indent, 0, rtl)  # black here: white once the band is inverted
             return [BitmapRow(ImageOps.invert(band).convert("1", dither=Image.NONE), line, "band",
-                              [_as_paper(r) for r in view_rows], wide_view=wide)]  # fmt: skip
-        return [BitmapRow(self.draw_bars(im, indent, 0, rtl), line, "text", view_rows, wide_view=wide)]
+                              [_as_paper(r) for r in view_rows], wide_view=wide, grid=grid)]  # fmt: skip
+        return [BitmapRow(self.draw_bars(im, indent, 0, rtl), line, "text", view_rows, wide_view=wide, grid=grid)]
 
     def whiten(self, cells: list, whole: bool | list[bool], line: int, size_of, table: bool = False,
                untested: bool = True) -> list:  # fmt: skip
@@ -943,8 +991,8 @@ class Layout:
                 indent=indent,
                 tracking=tracking,
                 leading=leading,  # indent=4: four letters of the block's font (the printer font's look: its columns)
-                indent_dots=indent_dots * ((self.letter(fam, px) if own else self.p.cell[0]) if indent_is_columns
-                                           else 1),  # fmt: skip
+                indent_dots=indent_dots
+                * ((self.letter(fam, px) if own else self.p.cell[0]) if indent_is_columns else 1),  # fmt: skip
             )
         drawn = self.drawn_whole(runs)
         if drawn:  # Thai, Arabic, Devanagari…: letters join, stack or run right to left, so never cell by cell
@@ -1027,6 +1075,7 @@ class Layout:
         for i, lc in enumerate(lines):
             if align == "justify" and i < len(lines) - 1:
                 lc = _justify(lc, (cap - pw) * unit, measure, unit)
+            lc = [replace(c, ch=" ") if c.ch == KEPT else c for c in lc]  # a kept indent: spaces on paper
             lead = (self.lead(indent, gutter) if not drawn_bars else [Cell(" ")] * indent) + (
                 prefix if i == 0 else [Cell(" ")] * pw
             )
@@ -1403,8 +1452,10 @@ class Layout:
         stroke = 3 * t if style == "double" else t
         side = _box_side(t, style, cw)
         kids = d.children
+        role = self.family(self.fonts.get("title", "native"))  # fonts: title: draws a box's title (else the body)
+        named = {} if role.lower() == "native" else {"font": role}
         if title and how == "inside":  # the first line inside, bold: a paragraph like any other, it wraps
-            kids = [Paragraph(line=line, runs=[Run(raw, bold=True)]), *kids]
+            kids = [Paragraph(line=line, attrs=Attrs(set(), dict(named)), runs=[Run(raw, bold=True)]), *kids]
         on_border = bool(title) and how == "border"
         top = max(0, (ch - stroke) // 2) if on_border else 0  # the title sits across the top line, never clipped
         title_y = max(0, top + stroke // 2 - ch // 2)
@@ -1421,8 +1472,8 @@ class Layout:
                 with self.narrow(inner):
                     self.dark = False  # the band is the box's own: in an inverted box it prints the other way round
                     self.reversed = was_dark  # (its title black on paper: not made heavy)
-                    band = (self.text_block([Run(raw)], line=line, attrs=Attrs({"invert", "center"}), bold=True)
-                            if title and how == "band" else [])  # fmt: skip
+                    band = (self.text_block([Run(raw)], line=line, attrs=Attrs({"invert", "center"}, dict(named)),
+                                            bold=True) if title and how == "band" else [])  # fmt: skip
                     self.reversed = False
                     band_pics = [preview.row_image(r, self.p, self.em, drawn=True) for r in band]
                     band_im = self.stacked(band_pics, self.W) if band else None
@@ -1710,6 +1761,8 @@ class Layout:
         box prints white on black (an inverted box, or one in it), so its letters are heavy (whiten). reach: how far
         its corners go along the line (corner=), kept clear with a letter more. Returns it as printed."""
         cw = self.p.cell[0]
+        if self.title_font():
+            return self.raster_title(im, title, line, top, stroke, y, white, reach)
         most = max(1, (im.width - 2 * max(3 * cw, reach + cw)) // cw)  # three letters of line each side, as the
         # views draw ┌─ TITLE ─┐ (a box is whole letters wide)
         if columns([Cell(c, wide=is_wide(c)) for c in title]) > most:
@@ -1723,6 +1776,64 @@ class Layout:
         x, gap = (im.width - drawn.width) // 2, cw // 2
         im.paste(255, (x - gap, top, x + drawn.width + gap, top + stroke))
         im.paste(0, (x, y), ImageOps.invert(drawn))  # its ink only: nothing under it is wiped
+        return title
+
+    def title_font(self) -> str | None:
+        """The family a box's title is drawn in, in a document set in a raster font: its title font (fonts: title:),
+        else its body font; None: the printer font."""
+        for role in ("title", "body"):
+            fam = self.family(self.fonts.get(role, "native"))
+            if fam.lower() != "native":
+                return fam
+        return None
+
+    def raster_title(self, im: Image.Image, title: str, line: int, top: int, stroke: int, y: int, white: bool,
+                     reach: int) -> str:  # fmt: skip
+        """border_title in the document's font (title_font), bold, as tall as the printer font's line it replaces
+        (the largest size whose line fits its 24 dots), cut with … at the same room (L109, in its letters)."""
+        cw, ch = self.p.cell
+        fam = str(self.title_font())
+        ref = rasterfont.resolve(fam, True) or rasterfont.resolve("Atkinson Hyperlegible", True)  # (F203: font_path)
+        px = ch
+        while px > rasterfont.PX_MIN and sum(rasterfont.load(ref.path, px).getmetrics()) > ch:
+            px -= 1
+        path = self.font_path(fam, True, px, line)
+        heavy = white and self.p.invert_bold(px)  # white on black: made heavy, as whiten does
+        if heavy:
+            self.white_note(f"{px}px", line)
+            if "bold" not in path.lower():
+                self.untested.add("inverted-bold")
+        room = im.width - 2 * max(3 * cw, reach + cw)
+        fallback = rasterfont.resolve("DejaVu Sans").path
+        cm = rasterfont.cmap(path)
+
+        def toks(text: str) -> list[rasterfont.Tok]:  # letters the font lacks: another script's font, as in text
+            parts = (self.script_parts(text, path, fallback, line, text)
+                     if cm and any(ord(c) not in cm for c in text if not c.isspace()) else [(text, path)])  # fmt: skip
+            return [rasterfont.Tok(t, p, px, bold=True, heavy=heavy) for t, p in parts]
+
+        def wide(text: str) -> int:
+            return sum(t.width() for t in toks(text))
+
+        if wide(title) > room:
+            most = max(1, room // self.letter(fam, px))
+            self.n.add("L109", f'title "{title[:40]}" is longer than the border holds ({most} letters): cut with …',
+                       line, "title-style=band or title-style=inside wrap a long title into lines")  # fmt: skip
+            while len(title) > 1 and wide(title.rstrip() + "…") > room:
+                title = title[:-1]
+            title = title.rstrip() + "…"
+        line_toks = toks(title)
+        asc = max(t.font.getmetrics()[0] for t in line_toks)
+        tall = max(asc + t.font.getmetrics()[1] for t in line_toks)
+        pics = [rasterfont.draw_tok(t, asc, tall) for t in line_toks]
+        drawn = Image.new("L", (sum(p.width for p in pics), max(p.height for p in pics)), 255)
+        at = 0
+        for pic in pics:
+            drawn.paste(pic.convert("L"), (at, 0))
+            at += pic.width
+        x, gap = (im.width - drawn.width) // 2, cw // 2
+        im.paste(255, (x - gap, top, x + drawn.width + gap, top + stroke))
+        im.paste(0, (x, max(0, y + (ch - drawn.height) // 2)), ImageOps.invert(drawn))
         return title
 
     # ------------------------------------------------------------ columns (:::: {.columns})
@@ -1759,6 +1870,7 @@ class Layout:
             wrap = "nowrap"
         valign = self.valign(a, line, "top")
         gap = self.column_gap(a, line)
+        rule = self.column_rule(a, line)
         for c in cols:
             self.idle(c.attrs, c.line, COLUMN_TAKES, "on a column", COLUMN_HINT)
         asked = [self.column_width(c) for c in cols]
@@ -1767,7 +1879,7 @@ class Layout:
         if turned:
             lost, self.dark_lost = self.dark_lost, self.dark_lost or self.dark  # turned: their tiles are not kept
             try:
-                return self.columns_turned(cols, asked, aligns, gap, wrap, a, line)
+                return self.columns_turned(cols, asked, aligns, gap, wrap, a, line, rule)
             finally:
                 self.wrapping, self.dark_lost = outer, lost
         try:
@@ -1779,7 +1891,7 @@ class Layout:
                 if out:
                     out.append(FeedRow(self.block_gap))
                 out += self.column_row([cols[i] for i in row], [asked[i] for i in row], [aligns[i] for i in row],
-                                       indent, room, gap, a, line)  # fmt: skip
+                                       indent, room, gap, a, line, rule)  # fmt: skip
         finally:
             self.wrapping = outer
         return out
@@ -1793,6 +1905,43 @@ class Layout:
             return VALIGNS[given]
         self.n.add("M101", not_a_value("valign", given, "the default"), line, "top, middle or bottom")
         return default
+
+    def column_rule(self, a: Attrs, line: int) -> tuple[str, int] | None:
+        """rule=solid|dashed|dotted on columns: (the line, its thickness in dots) drawn in the middle of each gap
+        between them, as tall as their row (across a turned label); thickness= 2 dots by default (thinner: B101).
+        None: no line (rule=none too). .divided, a value it does not take, thickness= alone: M101, no line."""
+        if a.has("divided"):
+            self.n.add("M101", ".divided is not a class columns take: no line between them", line, RULE_HINT)
+        given = a.kv.get("rule")
+        if given is None:
+            if "thickness" in a.kv:
+                self.n.add("M101", "thickness= does nothing without rule=: no line between the columns", line,
+                           RULE_HINT)  # fmt: skip
+            return None
+        style = str(given).strip()
+        if style == "none":
+            return None
+        if style not in RULES:
+            self.n.add("M101", not_a_value("rule", given, "no line between the columns"), line, RULE_HINT)
+            return None
+        t = self.attr_dots(a, "thickness", line, 12)
+        t = 2 if t is None else t
+        if t < int(self.p.get("raster.min_stroke_dots", 2)):
+            self.n.add("B101", f"column rule thickness {t} prints broken", line, "use thickness=2")
+        return style, max(1, t)
+
+    def draw_rules(self, im: Image.Image, views: list[Column], rule: tuple[str, int] | None, top: int = 0,
+                   tall: int = 0) -> None:  # fmt: skip
+        """The rule between columns (`views`: where each is, left to right): a line in the middle of each gap,
+        `tall` dots from `top` (0: the whole of `im`: across a turned label), dashed and dotted as a divider is."""
+        if not rule:
+            return
+        style, t = rule
+        tall = tall or im.height - top
+        line = ImageOps.invert(imaging.divider(tall, style, t, pad=0).rotate(90, expand=True).convert("L"))
+        cw = self.p.cell[0]
+        for before, after in itertools.pairwise(views):
+            im.paste(0, ((before.left * cw + before.inner + after.left * cw) // 2 - t // 2, top), line)
 
     def column_gap(self, a: Attrs, line: int) -> int:
         """gap= on columns, in whole letters: 1ch (the default), 0, 2ch; 3mm, a % of the paper and dots as the
@@ -1859,8 +2008,9 @@ class Layout:
         if wrap == "nowrap":
             rows = [list(range(i, min(n, i + most))) for i in range(0, n, most)]
             if len(rows) > 1:
-                self.n.add("L110", f"{n} columns do not fit across {self.said_letters(room)} letters, even of one letter each: the ones "
-                           f"after column {most} print on new {row}s", line, "fewer columns, or gap=0")  # fmt: skip
+                self.n.add("L110", f"{n} columns do not fit across {self.said_letters(room)} letters, even of one "
+                           f"letter each: the ones after column {most} print on new {row}s", line,
+                           "fewer columns, or gap=0")  # fmt: skip
             return rows
         rows, cur = [], []
         for i in range(n):
@@ -1997,11 +2147,12 @@ class Layout:
         elif need + g * (n - 1) > room and any(w is not None for w in asked):
             move = "" if self.wrapping else f", or wrap=wrap to move a column that does not fit to a new {row}"
             self.n.add("M101", f"the columns' widths ask for {L(need + g * (n - 1))} of the {L(room)} letters: each "
-                       f"narrowed to {' + '.join(str(L(w)) for w in widths)}", line, "smaller width=" + move)  # fmt: skip
+                       f"narrowed to {' + '.join(str(L(w)) for w in widths)}", line,
+                       "smaller width=" + move)  # fmt: skip
         return widths, g
 
     def column_row(self, cols: list[Div], asked: list, aligns: list[str], indent: int, room: int, gap: int,
-                   a: Attrs, line: int) -> list:  # fmt: skip
+                   a: Attrs, line: int, rule: tuple[str, int] | None = None) -> list:  # fmt: skip
         """One row of columns as one image across the paper: each column laid out at its width, placed by valign=
         (by its ink: middle centres it on the tallest column's ink), the quote bars beside them."""
         cw = self.p.cell[0]
@@ -2037,10 +2188,12 @@ class Layout:
                 keep, darks = keep + _moved(k, x, y), darks + _moved(dk, x, y)
             views.append(Column(rows, w * cw, x // cw, max(0, y), va))
             x += (w + g) * cw
+        self.draw_rules(full, views, rule, top, tall)  # as tall as the columns' ink: their text, not its leading
         full = self.draw_bars(full, indent, 0)
         marks = {u for rows, *_ in parts for r in rows if isinstance(r, BitmapRow) for u in r.untested} | {"columns"}
+        marks |= {"column-rules"} if rule and len(views) > 1 else set()
         lead = "".join(c.ch for c in self.lead(indent))
-        view = Columned(views, lead)
+        view = Columned(views, lead, rule=rule[0] if rule else "")
         spans = tuple((y + a, y + b, k) for (*_, codes), y in zip(parts, ys, strict=True) for a, b, k in codes)
         return [BitmapRow(_bw(full), line, "columns", untested=tuple(sorted(marks)), columns=view, code_spans=spans,
                           keep=keep, dark=darks), *raws]  # fmt: skip
@@ -2080,7 +2233,7 @@ class Layout:
         return given
 
     def columns_turned(self, cols: list[Div], asked: list, aligns: list[str], gap: int, wrap: str, a: Attrs,
-                       line: int) -> list:  # fmt: skip
+                       line: int, rule: tuple[str, int] | None = None) -> list:  # fmt: skip
         """Columns along the roll (orientation=vertical): a label length= long (72 mm by default; auto: as long as
         the columns' content needs) and as tall as the paper is wide, read sideways. Its widths share the label's
         length as standing columns share the paper's width; each column is laid out at its width by the usual
@@ -2106,7 +2259,7 @@ class Layout:
             if out:
                 out += self.between_labels(line)
             out += self.turned_label(sub, mine, [aligns[i] for i in idx], here, gap,
-                                     length or here * cw, a, line, auto=length is None)  # fmt: skip
+                                     length or here * cw, a, line, auto=length is None, rule=rule)  # fmt: skip
         return out
 
     def between_labels(self, line: int) -> list:
@@ -2191,7 +2344,8 @@ class Layout:
         return text + between
 
     def turned_label(self, cols: list[Div], asked: list, aligns: list[str], room: int, gap: int, length: int,
-                     a: Attrs, line: int, auto: bool = False) -> list:  # fmt: skip
+                     a: Attrs, line: int, auto: bool = False,
+                     rule: tuple[str, int] | None = None) -> list:  # fmt: skip
         """One label of turned columns, `length` dots along the roll and as tall as the paper is wide, then
         turned: each column laid out at its width (its codes no taller than the label) and placed by valign=
         within the label's height, as read. Content taller than the label is never cut off: it goes on in more
@@ -2230,10 +2384,13 @@ class Layout:
                 x += (w + g) * cw
             if out:
                 out += self.between_labels(line)
+            self.draw_rules(canvas, views, rule)
             marks = {u for bands in stacks for rows, *_ in bands for r in rows if isinstance(r, BitmapRow)
                      for u in r.untested} | {"columns", "turned-columns"}  # fmt: skip
+            marks |= {"column-rules"} if rule and len(views) > 1 else set()
             turned = canvas.rotate(-90, expand=True)  # clockwise, like a turned table: the top goes to the right
-            view = Columned(views, "", turned=True, lines=round(tall / self.em.row_height(TextRow([Cell(" ")]))))
+            view = Columned(views, "", turned=True, lines=round(tall / self.em.row_height(TextRow([Cell(" ")]))),
+                            rule=rule[0] if rule else "")  # fmt: skip
             spans = _turned_spans([s for bands in stacks if b < len(bands) for s in bands[b][2]], turned.height, 90)
             out.append(BitmapRow(_bw(turned), line, "columns", untested=tuple(sorted(marks)), columns=view,
                                  code_spans=spans))  # fmt: skip
@@ -2394,15 +2551,56 @@ class Layout:
             if kind in ("chart", "graph", "plot", "sparkline", "vega", "vega-lite"):  # charts are tables here
                 hint = "a chart is a table with {chart=line} under it: bobina help chart, docs/guides/charts.md"
             self.n.add("M102", f"block type '{kind}' is not supported (yet): printed as text", f.line, hint)
+        return self.preformatted(f, indent)
+
+    def preformatted(self, f: Fence, indent: int) -> list:
+        """```text (or no type): the lines as they are, every space kept, in the printer font, or in font= at size=
+        (size= alone: Terminus, or Spleen at a whole multiple of the printer's height, as a table's; a multiplier
+        alone: the printer font at that size). .center and .right place the block as a whole, its lines keeping
+        their places among each other; indent= moves it in, in letters of its font. A line wider than the room
+        wraps (L103). What else it is given does nothing (M101)."""
+        a, line = f.attrs, f.line
+        self.idle(a, line, PRE_TAKES, "on a ```text block", PRE_HINT)
+        align = a.kv.get("align") or next((x for x in ("center", "right", "left") if a.has(x)), "left")
+        if align not in ("left", "center", "right"):
+            self.n.add("M101", not_a_value("align", align, "left, the default"), line, "left, center or right")
+            align = "left"
+        given = str(a.kv.get("indent", ""))
+        moved = self.attr_dots(a, "indent", line, self.W // 2) or 0
+        fam = self.family(a.kv["font"]) if a.kv.get("font") else None
+        fam = None if fam and fam.lower() == "native" else fam
+        size = str(a.kv.get("size") or "")
+        scale = (1, 1)
+        if fam is None and size and (size in self.p.get("native.sizes", {}) or MULTIPLIER_RE.match(size)
+                                     or not rasterfont.readable(size, self.p)):  # fmt: skip
+            scale = self.scale_for(size, line)  # the printer font at that size (one it cannot read: M101, 1x)
+        elif fam is None and size:  # 12px, 3mm: a font made for that size
+            px = rasterfont.px_for(size, self.p, 20, self.n, line)
+            fam = "Spleen" if px % self.p.cell[1] == 0 else "Terminus"
+        raw = f.content.rstrip("\n").split("\n")
+        texts = [self.text(ln) for ln in raw]
+        if fam is not None:
+            body = rasterfont.px_for(self.size, self.p, 20)
+            px = self.raster_px(size, body, body, line) if size else body
+            moved *= self.letter(fam, px) if given.isdigit() else 1  # indent=3: three letters of its font
+            return self.preformatted_raster(raw, texts, fam, px, align, moved, indent, line)
+        advance = self.p.cell[0] * scale[0]
+        gutter = indent if scale[0] == 1 else -(-indent // scale[0])  # a quote's, in letters of this size
+        lead = gutter + (moved if given.isdigit() else round(moved / advance))
+        cap = self.W // advance - lead
+        if cap < 1:
+            self.n.add("L101", "indent leaves no room on the line", line, "reduce indent=")
+            cap = 1
+        widest = min(cap, max(columns([Cell(ch, wide=is_wide(ch)) for ch in t]) for t in texts))
+        lead += {"center": (cap - widest) // 2, "right": cap - widest}.get(align, 0)
         rows = []
-        cap = self.cols - indent
-        for ln in f.content.rstrip("\n").split("\n"):
-            cells = [Cell(ch, wide=is_wide(ch)) for ch in self.text(ln)]
+        for t in texts:
+            cells = [Cell(ch, wide=is_wide(ch)) for ch in t]
             if self.dark:  # in an inverted box: white on black, small
-                cells = self.whiten(cells, True, f.line, self.printer_size((1, 1)))
+                cells = self.whiten(cells, True, line, self.printer_size(scale))
+            if columns(cells) > cap:
+                self.n.add("L103", f"line longer than {cap} columns wrapped", line)
             while True:
-                if columns(cells) > cap:
-                    self.n.add("L103", f"line longer than {cap} columns wrapped", f.line)
                 piece, rest, w = [], [], 0
                 for i, c in enumerate(cells):
                     cw = columns([c])
@@ -2411,13 +2609,39 @@ class Layout:
                         break
                     piece.append(c)
                     w += cw
-                cl = self.lead(indent) + piece
+                bars = self.lead(indent) if scale[0] == 1 else []  # a 2x line cannot hold a 1x │: spaces
+                cl = [*bars, *[Cell(" ")] * (lead - len(bars)), *piece]
                 reason = self.native_ok(cl)
-                rows.append(TextRow(cl, (1, 1), "left", f.line, native=not reason, reason=reason))
+                rows.append(TextRow(cl, scale, "left", line, native=not reason, reason=reason))
                 if not rest:
                     break
                 cells = rest
         return rows
+
+    def preformatted_raster(self, raw: list[str], texts: list[str], fam: str, px: int, align: str, moved: int,
+                            indent: int, line: int) -> list:  # fmt: skip
+        """```text in a raster font: its lines drawn as they are (the spaces before a line's first letter kept, as a
+        non-breaking space keeps them in a paragraph), the block placed as a whole: `moved` dots in, then centred
+        or to the right in what is left, by its widest line."""
+        path = self.font_path(fam, False, px, line)
+        letter = self.letter(fam, px)
+        room = self.W - indent * self.p.cell[0] - moved
+        widths = [rasterfont.Tok(t, path, px).width() if t.strip() else 0 for t in texts]
+        if any(w > room for w in widths):
+            self.n.add("L103", f"line longer than {max(0, room) // letter} letters of {fam} {px}px wrapped", line,
+                       "a smaller size=, or less indent=")  # fmt: skip
+        widest = min(room, max(widths))
+        moved += {"center": max(0, room - widest) // 2, "right": max(0, room - widest)}.get(align, 0)
+        runs: list[Run] = []
+        for k, t in enumerate(raw):  # raw: raster_block reads each run as text() does
+            if k:
+                runs.append(Run("\n"))
+            words = t.lstrip(" \t")
+            if words:  # the spaces before the first letter: kept, as a non-breaking space keeps them (kept_text)
+                runs.append(Run(" " * len(self.text(t[: len(t) - len(words)])) + words))
+        return self.raster_block(runs, fam, line=line, attrs=Attrs({"left"}), px=px, bold=False, extra={},
+                                 prefix=None, indent=indent, leading=self.leading, indent_dots=moved,
+                                 cuts=False)  # fmt: skip
 
     def fit_module(self, target: int, units: int, default: int, hi: int) -> int:
         """Integer module so that `units` modules fill `target` dots (width=). Integer modules keep codes scannable

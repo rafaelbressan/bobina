@@ -24,7 +24,6 @@ Receipt 276712 · Series 4
   column write `::: {.column}` again: a bare `:::` there closes the columns (`M101` says so).
 - Any `::: {…}` right inside the columns is a column too (`::: {}`); a `::: {.box}` there is a column drawn as a box.
   Text outside every column prints as a column of its own (`M101`).
-- Names and values are lowercase; a value needs quotes only when it has a space.
 
 ## Settings
 
@@ -35,6 +34,7 @@ Receipt 276712 · Series 4
 | a column | `width=auto` | the default: the columns without a width share what is left |
 | both | `valign=top` | where shorter content sits: `top` (the default), `middle` (or `center`), `bottom`; on the columns for all of them, on a column for that one |
 | the columns | `gap=1ch` | letters between columns (1 by default; `gap=0`) |
+| the columns | `rule=solid` | a line down the middle of each gap: `solid`, `dashed`, `dotted`; `thickness=3` dots (⚠ not tested on paper) |
 | the columns | `wrap=nowrap` | the default: one row; the content squeezes into the columns |
 | the columns | `wrap=wrap` | a column that does not fit starts a new row, under the others (`L110`) |
 | the columns | `wrap=wrap-reverse` | the same, the new row above |
@@ -42,8 +42,8 @@ Receipt 276712 · Series 4
 
 ## How much fits
 
-Across the paper there are 32 letters of the printer font on 58 mm and 48 on 80 mm; columns take whole letters.
-Two columns on 58 mm with one letter between them share 31: 16 and 15 (the first gets the odd letter).
+Across the paper there are 32 letters of the printer font on 58 mm, 48 on 80 mm; columns take whole letters.
+Two columns on 58 mm, a letter between them, share 31: 16 and 15.
 
 With `wrap=nowrap` nothing moves: text wraps inside its column, QR codes and images shrink to fit it. A QR code
 squeezed below the size a phone reads still prints, with `Q101` (it may not scan).

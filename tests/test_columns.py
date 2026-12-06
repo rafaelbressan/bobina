@@ -463,3 +463,99 @@ def test_the_fix_for_a_moved_column_covers_too_many_columns():
 
     fix = explain("L110")["fix"]
     assert "wrap=nowrap" in fix and "fewer columns" in fix and "gap=0" in fix
+
+
+# --- rule= between columns ------------------------------------------------------------------------------------
+
+
+def rule_column(im, x: int) -> int:
+    """How many dots of the column of dots at x are ink."""
+    g = im.convert("L")
+    return sum(1 for y in range(g.height) if g.getpixel((x, y)) < 128)
+
+
+def test_rule_solid_draws_a_line_in_the_middle_of_each_gap_the_rows_height():
+    res = build(cols("Getnet", "Via Cliente\n06/12/2026", "VISA\n****0141", opts="rule=solid"))
+    (row,) = rows_of_columns(res)
+    a, b, c = row.columns.columns
+    for left, right in ((a, b), (b, c)):
+        mid = (left.left * CW + left.inner + right.left * CW) // 2
+        top, foot = ink(row.image)[1], ink(row.image)[3]
+        assert rule_column(row.image, mid) == foot - top  # solid, from the top of the text to its foot
+        assert rule_column(row.image, mid - 1) == foot - top  # 2 dots thick
+        assert rule_column(row.image, mid + 1) == 0
+    assert "P301" in codes(res) and "column-rules" in row.untested  # never printed yet
+
+
+def test_no_rule_draws_nothing_between_columns():
+    (row,) = rows_of_columns(build(cols("A", "B")))
+    a, b = row.columns.columns
+    assert rule_column(row.image, (a.left * CW + a.inner + b.left * CW) // 2) == 0
+
+
+def test_dashed_and_dotted_rules_are_broken_lines_and_thickness_widens_them():
+    for style in ("dashed", "dotted"):
+        (row,) = rows_of_columns(build(cols("A\nA\nA", "B", opts=f"rule={style} thickness=3")))
+        a, b = row.columns.columns
+        mid = (a.left * CW + a.inner + b.left * CW) // 2
+        assert 0 < rule_column(row.image, mid) < row.image.height, style
+        assert rule_column(row.image, mid - 1) and rule_column(row.image, mid + 1), style  # 3 dots wide
+
+
+def test_each_row_of_wrapped_columns_gets_its_own_rule():
+    res = build(cols("A", "B", "C" * 30, opts="rule=solid wrap=wrap"))
+    first, second = rows_of_columns(res)
+    a, b = first.columns.columns
+    assert (
+        rule_column(first.image, (a.left * CW + a.inner + b.left * CW) // 2)
+        == ink(first.image)[3] - ink(first.image)[1]
+    )
+    assert len(second.columns.columns) == 1 and "column-rules" not in second.untested  # alone: no gap, no line
+
+
+def test_turned_columns_get_a_line_across_the_paper():
+    res = build(cols("A", "B", opts="rule=solid orientation=vertical length=40mm"))
+    (row,) = rows_of_columns(res)
+    widths = [sum(1 for x in range(row.image.width) if row.image.convert("L").getpixel((x, y)) < 128)
+              for y in range(row.image.height)]  # fmt: skip
+    assert max(widths) == W  # a row of dots across the whole paper
+
+
+def test_the_view_draws_the_rule_in_each_gap():
+    res = build(cols("A", "B\nC", opts="rule=solid"))
+    lines = view.lines(res.rows, res.profile)
+    assert [ln[16] for ln in lines if ln.strip() and "⟶" not in ln] == ["│", "│"]
+
+
+@pytest.mark.parametrize(
+    "opts, word",
+    [
+        (".divided", ".divided is not a class columns take: no line between them"),
+        ("rule=thick", "rule=thick is not a value it takes: no line between the columns"),
+        ("thickness=3", "thickness= does nothing without rule=: no line between the columns"),
+    ],
+)
+def test_a_rule_that_cannot_be_drawn_says_so_and_draws_none(opts, word):
+    res = build(cols("A", "B", opts=opts))
+    assert word in said(res, "M101") and len(said(res, "M101")) == 1
+    (row,) = rows_of_columns(res)
+    a, b = row.columns.columns
+    assert rule_column(row.image, (a.left * CW + a.inner + b.left * CW) // 2) == 0
+
+
+def test_a_thin_rule_prints_broken():
+    res = build(cols("A", "B", opts="rule=solid thickness=1"))
+    assert [m for m in said(res, "B101") if "column rule thickness 1" in m]
+
+
+def test_divided_on_a_box_does_nothing():
+    res = build("::: {.box .divided}\nA\n:::\n")
+    assert any(".divided does nothing on a box" in m for m in said(res, "M101"))
+
+
+def test_the_rule_paper_strip_builds_and_only_notes_what_is_untested():
+    from pathlib import Path
+
+    strip = Path(__file__).resolve().parents[1] / "docs" / "printers" / "strips" / "column-rules.bob.md"
+    res = build(strip.read_text(encoding="utf-8"))
+    assert set(codes(res)) == {"P301"} and len(rows_of_columns(res)) == 4

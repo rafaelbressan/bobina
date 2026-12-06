@@ -152,7 +152,7 @@ def test_one_letter_wider_than_the_line_is_kept_whole():
 
 def test_an_indent_that_leaves_no_room_cuts_nothing_and_says_so():
     """No room for one letter: the word is not cut letter by letter onto blank lines (a 21-dot row, not 1302)."""
-    res = build(f"{WORD}{WORD} {{font=Terminus size=16px indent=47}}\n")
+    res = build(f"{WORD}{WORD} {{font=Terminus size=16px indent=48}}\n")  # 48 of its 48 letters
     (row,) = [r for r in res.rows if hasattr(r, "image")]
     assert row.image.height < 40
     (n,) = cuts(res)

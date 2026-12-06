@@ -109,6 +109,7 @@ class Columned:
     lead: str = ""  # what the view shows before the columns: the bars of the quotes they are in
     turned: bool = False  # a label of turned columns (orientation=vertical): the view shows it standing, under a mark
     lines: int = 0  # a turned label's height in the views' lines (valign= places a column in it); 0: the tallest's
+    rule: str = ""  # rule= on the columns (solid, dashed, dotted): the views draw │ ╎ ┊ in each gap
 
 
 @dataclass
@@ -126,6 +127,8 @@ class BitmapRow:
     keep: tuple = ()  # (x0, y0, x1, y1) of each code's white tile in it: an inverted box leaves them black on white
     dark: tuple = ()  # (x0, y0, x1, y1) of each inverted box in it: a turned label cuts across their black rows too
     view: list[str] | None = None  # what the terminal views show instead of braille (a chart: its labels as text)
+    grid: int = 0  # text drawn in a font smaller than the printer's: how many of its letters fit across the paper,
+    # the views' columns for the paper (view.lines: its lines centred on them, the rules as wide)
 
 
 @dataclass

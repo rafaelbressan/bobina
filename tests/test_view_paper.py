@@ -46,11 +46,12 @@ def test_text_in_a_smaller_font_beside_a_qr_code_shows_whole():
     assert all(any(0x2800 < ord(ch) <= 0x28FF for ch in ln[:13]) for ln in text)  # the QR beside them, in braille
 
 
-def test_a_centred_line_in_a_smaller_font_is_centred_on_its_own_width():
+def test_a_centred_line_in_a_smaller_font_is_centred_on_the_paper_in_its_letters():
     lines = shown("SUPERMERCADO EXEMPLO SA F46 - LOJA 46 - Rio de Janeiro {font=Terminus size=16px .center}\n")
     first, second = lines[1], lines[2]
-    assert first.rstrip() == "SUPERMERCADO EXEMPLO SA F46 - LOJA 46 - Rio de"
-    assert second.index("Janeiro") == (46 - 7) // 2
+    assert len(first) == 48  # Terminus 16px: 48 letters across the paper
+    assert first.rstrip() == " SUPERMERCADO EXEMPLO SA F46 - LOJA 46 - Rio de"  # 46 letters in the middle of 48
+    assert second.index("Janeiro") == (48 - 7) // 2
 
 
 def test_a_dotted_rule_shows_as_sparse_dots():
@@ -88,3 +89,30 @@ def test_a_word_wider_than_the_paper_is_cut_where_its_letters_end_on_paper():
     tok = rasterfont.Tok(word, rasterfont.resolve("Atkinson Hyperlegible").path, 24)
     assert shown.startswith("i" * 40 + "W") and word.startswith(shown)
     assert replace(tok, text=shown).width() <= 384 < replace(tok, text=word[: len(shown) + 1]).width()
+
+
+TERMINUS_BODY = "---\nfonts: {body: Terminus}\nsize: 12px\n---\n\n"  # 64 letters across 58 mm
+
+
+def test_a_body_in_a_small_font_shows_on_its_grid():
+    lines = shown(TERMINUS_BODY + "TOTAL {.center}\n\nfim {.right}\n\n---\n\nabc {indent=13}\n")
+    assert len(lines[0]) == 64  # the frame is the paper in the body's letters, even with no long line
+    total = next(ln for ln in lines if "TOTAL" in ln)
+    assert total.index("TOTAL") == (64 - 5) // 2  # in the middle of the paper, not of its left 32 columns
+    assert next(ln for ln in lines if "fim" in ln).rstrip().endswith("fim") and len(lines[0]) - 3 == next(
+        ln for ln in lines if "fim" in ln
+    ).index("fim")
+    rule = next(ln for ln in lines if "⠒" in ln)
+    assert rule.count("⠒") == 64  # a rule as wide as the paper
+    assert next(ln for ln in lines if "abc" in ln).index("abc") == 13  # indent=13: 13 of its letters
+
+
+def test_a_body_in_the_printer_font_keeps_the_papers_32_columns():
+    lines = shown("TOTAL {.center}\n\n---\n")
+    assert len(lines[0]) == 32 and lines[1].index("TOTAL") == (32 - 5) // 2
+
+
+def test_a_centred_quoted_line_keeps_its_bar_at_the_edge():
+    lines = shown(TERMINUS_BODY + "> centrada {.center}\n")
+    row = next(ln for ln in lines if "centrada" in ln)
+    assert row.startswith("│") and row.index("centrada") > 20  # the bar where the paper has it, the text centred

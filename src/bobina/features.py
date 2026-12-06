@@ -55,6 +55,13 @@ FEATURES = {
         "evidence": "MTP-II, 18/11: an NFC-e footer (a QR at 40%, two lines at 60%, valign=middle) and two auto text "
         "columns (the right one .right) printed as the preview, the text at the QR's middle; the QR scanned",
     },
+    "column-rules": {
+        "title": "lines between columns (:::: {.columns rule=solid}, dashed or dotted): one down the middle of each "
+        "gap",
+        "where": "documents with :::: {.columns rule=…} (docs/guides/layout-columns.md)",
+        "tested_on_paper": False,
+        "evidence": "",
+    },
     "turned-columns": {
         "title": "turned columns (:::: {.columns orientation=vertical}): a label along the roll, read sideways",
         "where": "documents with :::: {.columns orientation=vertical} (docs/guides/layout-columns-turned.md)",
