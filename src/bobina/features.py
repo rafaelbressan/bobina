@@ -84,6 +84,12 @@ FEATURES = {
         "tested_on_paper": False,
         "evidence": "",
     },
+    "drawn-bold": {
+        "title": "bold drawn a dot wider for a font with no bold at that size (Terminus 12px; F210)",
+        "where": "bold text (**, .bold, a table's titles) in a raster font whose bold face is not bolder at its size",
+        "tested_on_paper": False,
+        "evidence": "",
+    },
     "charts": {
         "title": "charts drawn from a table (chart=line, bar, area, sparkline)",
         "where": "tables with chart= (docs/guides/charts.md)",
