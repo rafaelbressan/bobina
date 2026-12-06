@@ -22,12 +22,18 @@ STYLES = {  # every style of layout.TABLE_STYLES (a test checks): how it looks
     "grid": "a full grid, drawn as an image (its border takes 1 column)",
     "header-invert": "white titles on a black band",
     "zebra": "every other row on light grey dots",
+    "bare": "bold titles, no rule under them",
 }
 
 TABLE_ALSO = (
     ".bold .italic .underline: every row, titles too; "
     ".compact: narrow, not the paper's width; .center .right: where a narrow table goes; "
     "orientation=auto|vertical|horizontal: auto turns a table that cannot fit (L106)"
+)
+
+DOC_FONT = (
+    "No font= or size=: a front matter with a raster fonts: {body: …} or a size: in px or mm (size: 12px) draws "
+    "every table in that font and size; font=native keeps the printer font"
 )
 
 COLUMNS_PER_LINE = (  # (font, columns on 58 mm, on 80 mm), the 1-column spaces between columns included; a test
@@ -62,6 +68,11 @@ COLUMN = {
 
 CELL_CLASSES = (".bold", ".italic", ".underline", ".strike", ".invert", ".shade", ".left", ".center", ".right")
 ROW_CLASSES = tuple(c for c in CELL_CLASSES if c != ".strike")
+
+BREAK = (
+    "<br> (or <br/>, <br />) in a cell's text starts a new line in it, titles too; the column is as wide as its "
+    "longest line"
+)
 
 SPAN = (
     "span=all (to the end of the row) or span=N (this cell and the next N-1), in a body cell. It starts where "
@@ -113,12 +124,14 @@ def help_text() -> str:
     out += ["  font=Terminus size=16px: drawn in that font. Columns per line (spaces too):",
             f"    {'':20s}58 mm  80 mm"]  # fmt: skip
     out += [f"    {font:20s}{a:5d}  {b:5d}" for font, a, b in COLUMNS_PER_LINE]
+    out += _wrap(DOC_FONT, "  ")
     out += _wrap(STRETCHED, "  ")
     out += ["", "CHART"] + _wrap(CHART, "  ")
     out += ["", "COLUMN  at the end of its title cell"]
     for key, what in COLUMN.items():
         out += _wrap(what, f"  {key:9s}", 11)
     out += ["", "CELL  " + " ".join(CELL_CLASSES)]
+    out += _wrap(BREAK, "  ")
     out += _wrap(SPAN, "  ")
     out += ["", "ROW  " + " ".join(ROW_CLASSES), "", "NO TITLE ROW"]
     out += _wrap(NO_TITLE, "  ")
@@ -135,10 +148,11 @@ def help_json() -> dict:
         "styles": STYLES,
         "table": TABLE_ALSO,
         "columns_per_line": [{"font": f, "58mm": a, "80mm": b} for f, a, b in COLUMNS_PER_LINE],
+        "doc_font": DOC_FONT,
         "stretched": STRETCHED,
         "chart": CHART,
         "column": COLUMN,
-        "cell": {"classes": list(CELL_CLASSES), "span": SPAN},
+        "cell": {"classes": list(CELL_CLASSES), "br": BREAK, "span": SPAN},
         "row": {"classes": list(ROW_CLASSES)},
         "no_title": NO_TITLE,
         "example": EXAMPLE,

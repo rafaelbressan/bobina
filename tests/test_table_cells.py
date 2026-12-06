@@ -504,3 +504,52 @@ def test_a_turned_tables_view_shows_an_inverted_row():
     turned = next(r for r in res.rows if isinstance(r, BitmapRow) and r.kind == "table")
     title, rice = turned.text_rows
     assert all(c.invert for c in rice.cells) and not any(c.invert for c in title.cells)
+
+
+# --- <br> in a cell: a line break inside it -----------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("br", ["<br>", "<br/>", "<br />", "<BR>", "<Br />"])
+def test_a_br_breaks_the_line_in_a_title_and_a_body_cell(br):
+    res = build(f"| Qtd{br}Un | Vl{br}Total |\n|--:|--:|\n| 1 | 26,05 |\n| 2{br}kg | 5,00 |\n{{.compact}}\n")
+    assert lines(res) == ["Qtd    Vl", " Un Total", "  1 26,05", "  2  5,00", " kg"]
+    assert not codes(res)
+
+
+def test_a_column_is_as_wide_as_the_longest_line_of_its_cells():
+    res = build("| Item | Vl<br>Total |\n|---|--:|\n| Rice | 9,00 |\n")
+    assert [n.message for n in res.notes if n.code == "L108"] == [
+        "column widths: Item: 26 · Vl Total: 5 (+1 gap = 32 of 32)"
+    ]
+
+
+def test_a_br_at_the_end_of_a_cell_adds_no_line_and_the_spaces_around_it_go():
+    res = build("| A | B |\n|---|---|\n| one <br> two<br> | x |\n{.compact}\n")
+    assert lines(res) == ["A   B", "one x", "two"]
+
+
+def test_a_br_in_a_raster_font_table_and_a_turned_one():
+    res = build("| Qtd<br>Un | Vl |\n|--:|--:|\n| 1 | 9,00 |\n{font=Terminus size=16px .compact}\n")
+    assert lines(res)[:2] == ["Qtd   Vl", " Un"]
+    turned = build("| Qtd<br>Un | Vl |\n|--:|--:|\n| 1 | 9,00 |\n{orientation=vertical}\n")
+    row = next(r for r in turned.rows if isinstance(r, BitmapRow) and r.kind == "table")
+    assert ["".join(c.ch for c in v.cells).rstrip() for v in row.text_rows][:2] == ["Qtd   Vl", " Un"]
+
+
+def test_a_br_in_a_table_of_pairs_puts_the_value_on_the_last_line():
+    res = build("| | |\n|---|--:|\n| TOTAL<br>A PAGAR | 36,05 |\n| Troco | 0,00 |\n")
+    assert lines(res) == ["TOTAL", "A PAGAR                    36,05", "Troco                       0,00"]
+
+
+def test_a_br_in_a_span():
+    res = build(BILL + "| Rice | 1 | 9,00 |\n| Discount<br>on item 1 {span=all} |\n{.compact}\n")
+    assert lines(res)[-2:] == ["Discount", "on item 1"]
+
+
+def test_a_br_from_data_or_in_code_stays_as_it_is():
+    res = build(BILL + "| {{ item }} | 1 | `a<br>b` |\n", fields={"item": Tainted("Rice<br>Beans")})
+    assert "Rice<br>Beans" in lines(res)[1] and "a<br>b" in lines(res)[1]
+
+
+def test_a_br_in_a_paragraph_is_not_a_tables():
+    assert lines(build("Qtd<br>Un\n")) == ["Qtd<br>Un"]

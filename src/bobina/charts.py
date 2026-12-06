@@ -159,7 +159,7 @@ def count(lay, t: Table, key: str, least: int, most: int = 1_000_000) -> int | N
 
 
 def cell_text(lay, runs) -> str:
-    return lay.text("".join(r.text for r in runs)).strip()
+    return lay.text("".join(" " if r.text == "\n" else r.text for r in runs)).strip()  # a <br>: a space
 
 
 def typed(lay, t: Table) -> Source:

@@ -85,6 +85,7 @@ KNOWN_KEYS = {
 }
 
 ATTR_TAIL = re.compile(r"\s*\{([^{}]*)\}\s*$")
+CELL_BREAK = re.compile(r"\s*<br\s*/?>\s*", re.IGNORECASE)  # <br>, <br/>, <br />: a line break in a table cell
 ATTRS_ONLY = re.compile(r"\s*\{([^{}]*)\}\s*")  # a line, or a cell, that is only {…}
 DIVIDER_RE = re.compile(r"^\s*(?:-{3,}|\*{3,}|_{3,})\s*\{([^{}]*)\}\s*$")
 TASK_RE = re.compile(r"^\[([ xX])\]\s+")
@@ -301,10 +302,18 @@ def _span_attrs(node) -> Attrs:
     return a
 
 
-def inline_runs(node, base: Run | None = None) -> list[Run]:
-    """Inline SyntaxTreeNode -> list of styled runs ('\n' runs for line breaks)."""
+def inline_runs(node, base: Run | None = None, cell: bool = False) -> list[Run]:
+    """Inline SyntaxTreeNode -> list of styled runs ('\n' runs for line breaks). cell: a table cell's, where the
+    author's <br> is a line break (a value from --data or --set stays as it is: data is literal)."""
     out: list[Run] = []
     base = base or Run("")
+
+    def text_run(text: str, st: Run) -> None:
+        for k, part in enumerate(CELL_BREAK.split(text) if cell else [text]):
+            if k:
+                out.append(Run("\n"))
+            if part:
+                out.append(Run(**{**st.__dict__, "text": part}))
 
     def style(r: Run, **kw) -> Run:
         d = dict(r.__dict__)
@@ -320,15 +329,15 @@ def inline_runs(node, base: Run | None = None) -> list[Run]:
                 for k, part in enumerate(PH_SPLIT.split(c.content)):
                     if k % 2 and int(part[1:-1]) in sp.direct:
                         if text:
-                            out.append(Run(**{**st.__dict__, "text": text}))
+                            text_run(text, st)
                         text = ""
                         out.extend(sp.runs(int(part[1:-1]), st))
                     else:
                         text += part
                 if text:
-                    out.append(Run(**{**st.__dict__, "text": text}))
+                    text_run(text, st)
             elif t == "text":
-                out.append(Run(**{**st.__dict__, "text": c.content}))
+                text_run(c.content, st)
             elif t in ("softbreak", "hardbreak"):
                 out.append(Run("\n"))
             elif t == "code_inline":
@@ -1336,7 +1345,7 @@ def _table(n, ln, nudges: Nudges, src: list[str]) -> Table:
                     styles.append(own)
                 else:
                     styles.append(_body_settings(cell, raw, at, nudges))
-                cells.append(inline_runs(cell.children[0]) if cell.children else [])
+                cells.append(inline_runs(cell.children[0], cell=True) if cell.children else [])
             if section.type == "thead":
                 tb.header, tb.aligns, tb.heads, tb.head_row = cells, aligns, styles, row
             else:
