@@ -44,7 +44,7 @@ TEXT
     a column: | Price {width=9ch prefix="R$ " suffix=" un"} | at the end of its title cell (bobina help table)
     a cell: | 9,00 {.bold .invert .shade .right} | | | Discount {span=all} |; a row: | TOTAL | 9,00 | {.invert}
     as a chart: {chart=line|bar|area|sparkline}; rows from a file: {data=sales.csv} (bobina help chart)
-  ---  or  --- {.dashed|.dotted|.double|.wavy|.cut thickness=2}
+  ---  or  --- {.dashed|.dotted|.double|.wavy|.cut thickness=2}  · --- {char="=" font=… size=…} fills the line
   ![alt](photo.jpg){width=50% dither=atkinson gamma=1.5 .left}     <!-- comments are ignored -->
     crop=x,y,w,h (pixels of the file or %) mask=circle|ellipse|rounded radius=3mm .invert rotate=90 mirror=x
   ::: {.box title="TABLE" title-style=border|inside|band .dashed width=half .shade .invert} … ::: (bobina help layout)

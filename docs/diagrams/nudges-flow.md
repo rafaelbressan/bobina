@@ -167,6 +167,7 @@ from this list.
 | `M105` | warning | a ::: block is never closed |  |
 | `M106` | note | four or more asterisks printed as asterisks, not bold (literal_asterisks) |  |
 | `M107` | note | ***text*** read as bold italic: the asterisks do not print |  |
+| `M108` | note | a long line of = or - right under text made it a title (the line does not print) |  |
 | `M120` | note | field rendered as Markdown |  |
 | `M121` | warning | raw block removed from a variable |  |
 | `M122` | warning | image removed (not the author's value) |  |

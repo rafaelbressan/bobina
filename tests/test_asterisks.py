@@ -65,9 +65,9 @@ def test_three_stars_with_spaces_and_escapes_stay_text_without_notes():
 
 def test_code_tables_and_dividers():
     n = Nudges()
-    doc = parse("`****x****`\n\n****\n\n| | |\n|---|--:|\n| ****TOTAL**** | 9,00 |\n", n)
+    doc = parse("`****x****`\n\n***\n\n| | |\n|---|--:|\n| ****TOTAL**** | 9,00 |\n", n)
     kinds = [type(b).__name__ for b in doc.blocks]
-    assert kinds == ["Paragraph", "Divider", "Table"]  # a line of stars alone is still a divider
+    assert kinds == ["Paragraph", "Divider", "Table"]  # three alone are a divider (four: test_character_lines.py)
     assert doc.blocks[0].runs[0].text == "****x****"
     assert "".join(r.text for r in doc.blocks[2].rows[0][0]) == "****TOTAL****"
     assert [(p.code, p.line) for p in n] == [("M106", 7)]  # code says nothing
