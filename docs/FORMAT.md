@@ -59,7 +59,7 @@ Every key is optional. Any other key is a **variable** available to the body (`s
 | `**bold**` `*italic*` `~~strike~~` `` `mono` `` | inline styles (table cells too); italic and strike are drawn as raster on printers without them |
 | `- item`, `1. item`, nested lists | bullet `•`, right-aligned numbers; nested items and continuation lines align under the item text |
 | `- [ ] todo`, `- [x] done` | drawn checkboxes; done items struck through. `tasks.done: check` = box only, `plain` = `[ ]`/`[x]` in the printer font (fastest) |
-| `\| a \| b \|` tables | printer-font grid, bold titles and a rule (empty titles: none); one `{…}` under it: `style=plain\|receipt\|lines\|grid\|header-invert\|zebra`, `font=Terminus size=16px` (~48 columns on 58 mm), `.compact`, `orientation=`; `chart=line\|bar\|area\|sparkline` and `data=FILE`: [charts](guides/charts.md); a column's `{width=9ch prefix="R$ "}` ends its title cell: [guides/tables.md](guides/tables.md); a cell's or row's `{.invert}`, `span=all`: [table-cells](guides/table-cells.md); [receipts](guides/receipts.md); `bobina help table` |
+| `\| a \| b \|` tables | printer-font grid, bold titles and a rule (empty titles: none); one `{…}` under it: `style=plain\|receipt\|lines\|grid\|header-invert\|zebra\|bare`, `font=Terminus size=16px`, `.compact`, `orientation=`; `chart=line\|bar\|area\|sparkline` and `data=FILE`: [charts](guides/charts.md); a column's `{width=9ch prefix="R$ "}` ends its title cell: [guides/tables.md](guides/tables.md); a cell's or row's `{.invert}`, `span=all`: [table-cells](guides/table-cells.md); [receipts](guides/receipts.md); `bobina help table` |
 | `---` | divider (§3) |
 | `> quote` | `│ ` prefix |
 | `::: {.box}` … `:::`, `:::: {.columns}` | a frame ([layout](guides/layout.md); `corner=chamfer\|round\|pill` ⚠ not tested on paper); blocks side by side ([layout-columns](guides/layout-columns.md), `bobina help layout`); along the roll: `orientation=vertical` |
@@ -107,7 +107,7 @@ Unknown classes or keys, and those a block does not take (`leading=` on a table)
 
 Three levels, general to specific:
 
-1. **Roles** in front matter — `body` (paragraphs, lists), `title` (headings), `code` (inline `code` in raster blocks).
+1. **Roles** in front matter — `body` (paragraphs, lists, tables), `title` (headings), `code` (inline `code` in raster blocks).
 2. **Aliases** — any other name in `fonts:` (`hand: Z003`), used with `{font=hand}` on a block or a span.
 3. **Family names** — `{font="Atkinson Hyperlegible"}`.
 
