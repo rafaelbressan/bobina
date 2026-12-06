@@ -54,9 +54,9 @@ Every key is optional. Any other key is a **variable** available to the body (`s
 | Markdown | Result |
 |---|---|
 | `#`, `##`, `###` (and deeper, styled as `###`) | headings in the **printer font**: 2×2 bold, 1×2 bold, bold (profile `native.headings`); a raster font with `fonts.title` |
-| paragraph | word-wrapped by bobina, never by the printer (the printer splits words) |
+| paragraph | word-wrapped by bobina, never by the printer (it splits words) |
 | a newline inside a paragraph | a **line break** (as in Obsidian), not a space |
-| `**bold**` `*italic*` `~~strike~~` `` `mono` `` | inline styles (table cells too); italic and strike are drawn as raster on printers without them |
+| `**bold**` `*italic*` `~~strike~~` `` `mono` `` | inline styles (table cells too); italic and strike are raster on printers without them |
 | `- item`, `1. item`, nested lists | bullet `•`, right-aligned numbers; nested items and continuation lines align under the item text |
 | `- [ ] todo`, `- [x] done` | drawn checkboxes; done items struck through. `tasks.done: check` = box only, `plain` = `[ ]`/`[x]` in the printer font (fastest) |
 | `\| a \| b \|` tables | printer-font grid, bold titles and a rule (empty titles: none); one `{…}` under it: `style=plain\|receipt\|lines\|grid\|header-invert\|zebra`, `font=Terminus size=16px` (~48 columns on 58 mm), `.compact`, `orientation=`; `chart=line\|bar\|area\|sparkline` and `data=FILE`: [charts](guides/charts.md); a column's `{width=9ch prefix="R$ "}` ends its title cell: [guides/tables.md](guides/tables.md); a cell's or row's `{.invert}`, `span=all`: [table-cells](guides/table-cells.md); [receipts](guides/receipts.md); `bobina help table` |
@@ -67,7 +67,7 @@ Every key is optional. Any other key is a **variable** available to the body (`s
 | `:fragile:`, `:wash-30:` … | an **icon**, 2 columns (`{size=3x}`: big); names and meanings: [guides/icons.md](guides/icons.md). Never from code or data; unknown: `M161` |
 | `<!-- comment -->` | ignored |
 | `\*`, `\#` … | CommonMark escapes: printed literally |
-| `****TOTAL****` | printed with its asterisks (`M106`) |
+| `****TOTAL****`, a line of `****` | as written (`M106`) |
 
 ## 3. Attributes `{…}` ✓
 
@@ -75,9 +75,7 @@ Pandoc syntax: `.class`, `key=value`, `key="quoted value"`. They go:
 - at the end of a heading or paragraph line: `# SALE {.invert .center}`; in a paragraph, its line and those above back to the previous `{…}`
 - on a span: `Total: [R$ 42,00]{.bold size=large}` (only the span grows; the line prints as an image)
 - on a line of their own: it applies to the **block above** (tables, images, objects): a table followed by `{.compact}` (blank line or not)
-- on a divider: `--- {.dashed thickness=2}`
-
-`Table 4 {.center}` / `Waiter: Ana {.right}` / `Thanks`: centred, right, left.
+- on a divider: `--- {.dashed thickness=2}`; `--- {char="="}` fills the line ([dividers](guides/dividers.md))
 
 | Class | Effect |
 |---|---|
@@ -85,9 +83,9 @@ Pandoc syntax: `.class`, `key=value`, `key="quoted value"`. They go:
 | `.bold` `.italic` `.underline` `.strike` | style for the whole block or span |
 | `.invert` | on a block: a **continuous** white-on-black band (raster); on a span: inverted words (native); on a box: all black. Small: bold ([`F206`](guides/white-text.md) ⚠ not tested on paper) |
 | `.flip` | upside down (native `ESC {`, rows sent in reverse order; raster when a row is not native) |
-| `.mono` | monospace (the printer font already is) |
+| `.mono` | monospace (as the printer font) |
 | `.compact` | tables: do not stretch |
-| `.solid .dashed .dotted .double .wavy .cut` | divider style (`.cut` adds scissors: a place to tear) |
+| `.solid .dashed .dotted .double .wavy .cut` | divider line (`.cut`: scissors, a place to tear) |
 
 | Key | Effect | Status |
 |---|---|---|
@@ -101,7 +99,7 @@ Pandoc syntax: `.class`, `key=value`, `key="quoted value"`. They go:
 | `tracking=` | extra space after each character, in dots (≤ 32). Printer font: `ESC SP n`, ×2 at 2× width (not on the MTP-II: `native.tracking_unscaled_at`) | ✓ |
 | `indent=` | left indent: `indent=4` columns, or `indent=3mm` / `24px`; wrapped lines stay aligned | ✓ |
 
-Unknown classes or keys, and those a block does not take (`indent=` on a table), give `M101`: ignored.
+Unknown classes or keys, or ones a block does not take, give `M101`: ignored.
 
 ## 4. Fonts ✓
 
@@ -532,6 +530,7 @@ Nudges:
 | `M105` | warning | a `:::` block is never closed |
 | `M106` | note | 4+ asterisks printed as written (`literal_asterisks: false`: bold) |
 | `M107` | note | `***text***` is bold italic |
+| `M108` | note | a long `===`/`---` under text made a title |
 | `M120` | note | field rendered as Markdown |
 | `M121` | warning | raw block removed from a variable |
 | `M122` | warning | image removed (not the author's value) |

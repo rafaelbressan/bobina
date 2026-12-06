@@ -9,6 +9,7 @@ from dataclasses import replace
 from urllib.parse import unquote
 
 from markdown_it import MarkdownIt
+from markdown_it.rules_block.hr import hr as _hr
 from markdown_it.tree import SyntaxTreeNode
 from mdit_py_plugins.attrs import attrs_plugin
 
@@ -87,6 +88,7 @@ KNOWN_KEYS = {
 ATTR_TAIL = re.compile(r"\s*\{([^{}]*)\}\s*$")
 ATTRS_ONLY = re.compile(r"\s*\{([^{}]*)\}\s*")  # a line, or a cell, that is only {…}
 DIVIDER_RE = re.compile(r"^\s*(?:-{3,}|\*{3,}|_{3,})\s*\{([^{}]*)\}\s*$")
+DIVIDER_KEYS = frozenset({"char"})  # keys only a divider takes: --- {char="="} repeats a character across the line
 TASK_RE = re.compile(r"^\[([ xX])\]\s+")
 TOKEN_RE = re.compile(r"""\.[\w-]+|\#[\w-]+|[\w-]+=(?:"[^"]*"|'[^']*'|[^\s"']+)""")
 
@@ -191,6 +193,42 @@ STAR_QUOTE = re.compile(rf"\*{{{STAR_RUN},}}(?:[^*]*?\*{{{STAR_RUN},}})?")  # a 
 _LITERAL_STARS: contextvars.ContextVar[bool] = contextvars.ContextVar("bobina_literal_stars", default=True)
 
 
+STAR_LINE = re.compile(rf"\*{{{STAR_RUN},}}[* \t]*")  # a line of asterisks starting with 4+ in a row: text
+DIVIDER_SAYS = frozenset({"solid", "dashed", "dotted", "double", "wavy", "cut"})  # classes only a divider reads
+
+
+def _hr_rule(state, start: int, end: int, silent: bool) -> bool:
+    """CommonMark's thematic break, except a line of asterisks with four or more in a row while literal_asterisks
+    is on: those print as written, as everywhere else (***, * * *, * **** stay a divider: the last is no list)."""
+    pos, stop = state.bMarks[start] + state.tShift[start], state.eMarks[start]
+    if _LITERAL_STARS.get() and STAR_LINE.fullmatch(state.src[pos:stop]):
+        return False
+    return _hr(state, start, end, silent)
+
+
+def _divider_rule(state, start: int, end: int, silent: bool) -> bool:
+    """A divider line with {…} after it (--- {.double}) is a divider wherever it is, right under text or under
+    another one too: CommonMark would make it a line of the paragraph, printed as text. Its {…} goes in the
+    token's info. Four or more asterisks print as written (literal_asterisks) unless the {…} says divider: a line
+    style, thickness= or char= (**** {.center} is centred asterisks, ***** {.dashed} a dashed line)."""
+    if state.is_code_block(start):
+        return False
+    pos, stop = state.bMarks[start] + state.tShift[start], state.eMarks[start]
+    m = DIVIDER_RE.match(state.src[pos:stop])
+    a = parse_attrs(m.group(1)) if m else None
+    if a is None:
+        return False
+    says = a.classes & DIVIDER_SAYS or {"thickness", *DIVIDER_KEYS} & set(a.kv)
+    if _LITERAL_STARS.get() and STAR_LINE.match(state.src[pos:stop]) and not says:
+        return False
+    if silent:
+        return True
+    tok = state.push("hr", "hr", 0)
+    tok.map, tok.markup, tok.info = [start, start + 1], state.src[pos : pos + 3], m.group(1)
+    state.line = start + 1
+    return True
+
+
 def _star_run_rule(state, silent: bool) -> bool:
     """Four or more asterisks in a row print as written: receipts frame text with them (****EXTRATO****), and in
     CommonMark they only make bold inside bold. Runs before emphasis, so it never sees them; an escaped \\* is
@@ -213,7 +251,8 @@ def _stars_rule(state) -> None:
     """Lists, for M106 and M107, the asterisk runs kept as written and the ***text*** read as bold italic (an em
     and a strong opened by the same three asterisks): env["stars"] holds (line, kind, text). A run left in a text
     token is one _star_run_rule kept (an escaped one is still text_special here); a token's meta does not survive
-    the attrs plugin, so the text is read."""
+    the attrs plugin, so the text is read. Asterisks right after an escaped one (\\*****) were escaped on purpose:
+    no note."""
     keep = _LITERAL_STARS.get()
     for tok in state.tokens:
         if tok.type != "inline" or not tok.children:
@@ -223,9 +262,14 @@ def _stars_rule(state) -> None:
         for i, child in enumerate(kids):
             if child.type in ("softbreak", "hardbreak"):
                 line += 1
+            elif keep and child.type == "text" and _escaped_before(kids, i) and child.content.startswith("*"):
+                continue
             elif keep and child.type == "text" and (m := STAR_QUOTE.search(ATTR_TAIL.sub("", child.content))):
                 said = m.group(0) if len(m.group(0)) <= 40 else m.group(0)[:39] + "…"  # the run, not the line
-                state.env.setdefault("stars", []).append((line, "run", said))
+                alone = STAR_LINE.fullmatch(child.content) and all(
+                    not 0 <= j < len(kids) or kids[j].type in BREAKS for j in (i - 1, i + 1)
+                )  # a line of asterisks only
+                state.env.setdefault("stars", []).append((line, "line" if alone else "run", said))
             elif child.type in ("em_open", "strong_open") and child.markup in ("*", "**"):
                 # ***text*** alone: both opened by the same asterisks, one text, both closed together
                 seq = [k for k in kids[i + 1 : i + 8] if k.type != "text" or k.content][:4]  # emphasis leaves ""
@@ -236,11 +280,16 @@ def _stars_rule(state) -> None:
                     state.env.setdefault("stars", []).append((line, "bold-italic", seq[1].content))
 
 
+def _escaped_before(kids: list, i: int) -> bool:
+    """The token before kids[i] is an escaped asterisk (\\*)."""
+    return i > 0 and kids[i - 1].type == "text_special" and kids[i - 1].markup == "\\*"
+
+
 def _star_notes(found: list[tuple[int, str, str]], nudges: Nudges, off: int) -> None:
     """One note for the runs printed as asterisks (M106), one for ***text*** read as bold italic (M107): at the
     first line, the others named in the message."""
     for kind, code in (("run", "M106"), ("bold-italic", "M107")):
-        hits = [(ln + 1 + off, text) for ln, k, text in found if k == kind]
+        hits = [(ln + 1 + off, text) for ln, k, text in found if k == kind or (kind, k) == ("run", "line")]
         if not hits:
             continue
         lines = sorted({ln for ln, _ in hits})
@@ -248,6 +297,8 @@ def _star_notes(found: list[tuple[int, str, str]], nudges: Nudges, off: int) -> 
         if code == "M106":
             msg = f"{hits[0][1]} printed as asterisks, not bold{more}"
             hint = "for bold, write **text**; literal_asterisks: false in the front matter reads them as Markdown"
+            if any(k == "line" for _ln, k, _t in found):
+                hint = 'a line of asterisks across the paper: --- {char="*"}; ' + hint
         else:
             words = hits[0][1].strip()
             esc = "\\*\\*\\*"
@@ -283,7 +334,10 @@ def _md(icons: bool = True) -> MarkdownIt:
     md = MarkdownIt("commonmark", {"breaks": True, "html": False})
     md.enable(["table", "strikethrough"])
     md.use(attrs_plugin, spans=True)
-    md.block.ruler.before("fence", "fenced_div", _div_rule, {"alt": ["paragraph", "reference", "blockquote", "list"]})
+    breaks = {"alt": ["paragraph", "reference", "blockquote", "list"]}  # what may end a paragraph, quote or list
+    md.block.ruler.before("fence", "fenced_div", _div_rule, breaks)
+    md.block.ruler.before("hr", "divider", _divider_rule, breaks)
+    md.block.ruler.at("hr", _hr_rule, breaks)
     md.inline.ruler.before("emphasis", "star_run", _star_run_rule)
     md.core.ruler.before("text_join", "stars", _stars_rule)
     if icons:
@@ -982,6 +1036,7 @@ def _blocks(nodes, nudges: Nudges, off: int, src: list[str]) -> list[Block]:
             inline = n.children[0]
             a = _strip_tail_attrs(inline) or Attrs()
             check_attrs(a, ln, nudges)
+            _underlined(n, src, ln, nudges)
             out.append(Heading(line=ln, attrs=a, level=int(n.tag[1]), runs=inline_runs(inline)))
         elif t == "paragraph":
             inline = n.children[0]
@@ -996,16 +1051,12 @@ def _blocks(nodes, nudges: Nudges, off: int, src: list[str]) -> list[Block]:
             am = ATTRS_ONLY.fullmatch(raw)
             if am and out and (a0 := parse_attrs(am.group(1))) is not None:  # attribute line: applies above
                 table = isinstance(out[-1], Table)
-                check_attrs(a0, ln, nudges, extra=TABLE_ONLY if table else frozenset(),
+                rule = DIVIDER_KEYS if isinstance(out[-1], Divider) else frozenset()
+                check_attrs(a0, ln, nudges, extra=TABLE_ONLY if table else rule,
                             classes=TABLE_CLASSES if table else frozenset())  # fmt: skip
                 out[-1].attrs = out[-1].attrs.merged(a0)
                 if isinstance(out[-1], Table):
                     _attr_lines(out[-1], a0, ln)
-                continue
-            dm = DIVIDER_RE.match(raw)
-            if dm and (a := parse_attrs(dm.group(1))) is not None:
-                check_attrs(a, ln, nudges)
-                out.append(Divider(line=ln, attrs=a))
                 continue
             kids = [k for k in inline.children if not (k.type == "text" and not k.content.strip())]
             extra = None
@@ -1053,8 +1104,10 @@ def _blocks(nodes, nudges: Nudges, off: int, src: list[str]) -> list[Block]:
             out.append(lb)
         elif t == "blockquote":
             out.append(Quote(line=ln, children=_blocks(n.children, nudges, off, src)))
-        elif t == "hr":
-            out.append(Divider(line=ln))
+        elif t == "hr":  # --- {…}: its {…} in info (_divider_rule)
+            a = parse_attrs(n.info or "") or Attrs()
+            check_attrs(a, ln, nudges, extra=DIVIDER_KEYS)
+            out.append(Divider(line=ln, attrs=a))
         elif t in ("fence", "code_block"):
             info, chosen = _splice().kind((n.info or "").strip())
             kind, arg, a = _fence_kind(info)
@@ -1074,6 +1127,29 @@ def _blocks(nodes, nudges: Nudges, off: int, src: list[str]) -> list[Block]:
         elif n.children:
             out.extend(_blocks(n.children, nudges, off, src))
     return out
+
+
+UNDERLINE_LONG = 8  # a line of = or - this long under text (or longer than it) is a receipt's rule, not a title's
+
+
+def _underlined(n, src: list[str], ln: int, nudges: Nudges) -> None:
+    """M108 for a line of = or - right under text (a setext title in CommonMark) that looks like a receipt's rule:
+    the text above becomes a title and the rule goes. Long (8 or more, or longer than the text): a short
+    Title / ===== written on purpose says nothing."""
+    if n.markup not in ("=", "-") or not n.map or not 2 <= n.map[1] <= len(src):
+        return
+    under, above = (ROW_PREFIX.sub("", src[i]).strip() for i in (n.map[1] - 1, n.map[1] - 2))  # no > - 1.
+    above = ATTR_TAIL.sub("", above).strip()
+    if not above:
+        return
+    if len(under) < UNDERLINE_LONG and len(under) <= len(above):
+        return
+    said = above if len(above) <= 24 else above[:23] + "…"
+    rule = 'a line of "="' if n.markup == "=" else "a drawn divider"
+    above_n = n.map[1] - 1 - n.map[0]  # every line of the paragraph above it is the title
+    made = "it a title" if above_n == 1 else f"a title of it and the {above_n - 1} line{'s' * (above_n > 2)} above"
+    nudges.add("M108", f'a line of "{n.markup}" under "{said}" made {made}', ln + above_n,
+               f'leave a blank line before it for {rule} (or --- {{char="{n.markup}"}})')  # fmt: skip
 
 
 def _closes(line: str, markup: str) -> bool:

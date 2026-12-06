@@ -59,6 +59,9 @@ CORNER_HINT = "small, medium (the default), large, 2mm, 16px or 16 (dots)"
 CORNER_ROOM = 4  # dots of paper at least between a box's corner (its diagonal or arc) and what the box holds
 CORNER_ROOM_MOST = 96  # dots of room a box adds at most above or below what it holds, to keep it clear of corners
 BLOCK_TAKES = (frozenset({"flip"}), frozenset({"rotate", "id"}))  # a ::: block that is not a box
+DIVIDER_STYLES = ("solid", "dashed", "dotted", "double", "wavy", "cut")  # a drawn divider's line
+DIVIDER_TAKES = (frozenset({*DIVIDER_STYLES, "flip"}), frozenset({"thickness", "rotate", "id"}))  # a drawn one
+DIVIDER_HINT = '--- takes .dashed .dotted .double .wavy .cut and thickness=; --- {char="="} repeats a character'
 BOX_HINT = (
     'a box takes title="…" title-style=border|inside|band .solid .dashed .dotted .double thickness= width= .center '
     ".right .shade .invert corner=chamfer|round|pill radius= (docs/guides/layout.md)"
@@ -197,6 +200,21 @@ def wrap_words(tokens, cap: int, hang: int, split, measure=columns) -> list[list
 _IMAGES: dict = {}  # finished image rows (local files, data: URIs) of this process; oldest dropped first
 _IMAGES_MAX = 64
 IMAGE_ONLY = ("mirror", "threshold", "dither")  # attributes that only images read (as classes or keys)
+
+
+def _characters(s: str) -> list[str]:
+    """`s` as the characters a reader sees: a letter with its accents, variation selectors, skin tones and joined
+    parts (é, ❤️, 👍🏽) is one."""
+    out: list[str] = []
+    for c in s:
+        joins = unicodedata.category(c) in ("Mn", "Me", "Cf") or 0x1F3FB <= ord(c) <= 0x1F3FF
+        if out and (joins or out[-1].endswith("\u200d")):
+            out[-1] += c
+        else:
+            out.append(c)
+    return out
+
+
 CROP_HINT = "x,y,width,height: pixels of the file or percentages, crop=0,0,25%,15%"
 MASK_RADIUS = "10%"  # mask=rounded without radius=: of the shorter side
 MIRRORS = {"x": (True, False), "y": (False, True), "xy": (True, True), "yx": (True, True)}
@@ -1210,7 +1228,7 @@ class Layout:
             finally:
                 self.bars = outer
         if isinstance(b, Divider):
-            return [self.divider(b)]
+            return self.char_divider(b, indent) if "char" in b.attrs.kv else [self.divider(b)]
         if isinstance(b, Fence):
             return self.fence(b, indent)
         if isinstance(b, ImageBlock):
@@ -1275,11 +1293,60 @@ class Layout:
                        "text", p.line, "a {…} line after the list turns the whole list")  # fmt: skip
 
     def divider(self, b) -> BitmapRow:
-        style = next((s for s in ("solid", "dashed", "dotted", "double", "wavy", "cut") if b.attrs.has(s)), "solid")
-        t = int(b.attrs.kv.get("thickness", 2))
-        if t < int(self.p.get("raster.min_stroke_dots", 2)):
+        """A drawn line across the paper. font= and size= do nothing on it (a character's line is char=), nor does
+        anything else it does not take (M101)."""
+        a = b.attrs
+        typed = [k for k in ("font", "size") if k in a.kv]
+        if typed:
+            said = " and ".join(f"{k}=" for k in typed)
+            self.n.add("M101", f"{said} {'does' if len(typed) == 1 else 'do'} nothing on a drawn divider: "
+                       f'--- {{char="-" {typed[0]}=…}} repeats a character', b.line, DIVIDER_HINT)  # fmt: skip
+            a = Attrs(a.classes, {k: v for k, v in a.kv.items() if k not in typed})
+        self.idle(a, b.line, DIVIDER_TAKES, "on a drawn divider", DIVIDER_HINT)
+        style = next((s for s in DIVIDER_STYLES if b.attrs.has(s)), "solid")
+        given = str(b.attrs.kv.get("thickness", 2))
+        t = int(given) if given.isdigit() else 2
+        if not given.isdigit():
+            self.n.add("M101", not_a_value("thickness", given, "2 dots, the default"), b.line, "dots: thickness=3")
+        elif t < int(self.p.get("raster.min_stroke_dots", 2)):
             self.n.add("B101", f"divider thickness {t} prints broken", b.line, "use thickness=2")
         return BitmapRow(imaging.divider(self.W, style, t), b.line, "divider")
+
+    def char_divider(self, b, indent: int) -> list:
+        """--- {char="="}: the character repeated to fill the line (the paper's, a box's, a column's, a quote's), as
+        a line of text in the block's font: font= and size= on it, else the body's. How many fit is found by laying
+        the line out, so any font, size, tracking=, indent= or quote bar counts."""
+        a, line = b.attrs, b.line
+        given = self.text(str(a.kv["char"]))  # a value from data: its text
+        chars = _characters(given)
+        ch = next((c for c in chars if not c.isspace()), "")
+        if len(chars) != 1 or not ch:
+            then = f'"{ch}" repeated' if ch else "a drawn line"
+            self.n.add("M101", not_a_value("char", f'"{given}"', then), line,
+                       'one character: char="=" (any, as char="─" or char="·")')  # fmt: skip
+        if not ch:
+            return [self.divider(replace(b, attrs=Attrs(a.classes, {k: v for k, v in a.kv.items() if k != "char"})))]
+        drawn = [f".{s}" for s in DIVIDER_STYLES if a.has(s)] + [f"{k}=" for k in ("thickness",) if k in a.kv]
+        if drawn:
+            self.n.add("M101", f"{' and '.join(drawn)} and char= on one divider: char= repeats the character, "
+                       f"{' and '.join(drawn)} {'does' if len(drawn) == 1 else 'do'} nothing", line,
+                       'choose one: --- {.dashed} draws a line, --- {char="="} repeats a character')  # fmt: skip
+        attrs = Attrs(
+            a.classes - set(DIVIDER_STYLES), {k: v for k, v in a.kv.items() if k not in ("char", "thickness")}
+        )
+
+        def lay(n: int) -> list:
+            return self.text_block([Run(ch * n)], line=line, attrs=attrs, indent=indent)
+
+        def fits(n: int) -> bool:  # on one line: a word cut to fill lines says L101
+            _rows, said = self.probe(lambda: lay(n))
+            return not any(x.code == "L101" for x in said)
+
+        lo, hi = 1, self.W + 1  # lo fits (or nothing does), hi does not: a character is a dot wide at least
+        while hi - lo > 1:
+            mid = (lo + hi) // 2
+            lo, hi = (mid, hi) if fits(mid) else (lo, mid)
+        return lay(lo)
 
     # ------------------------------------------------------------ boxes (::: {.box})
     def idle(self, a: Attrs, line: int, takes: tuple, where: str, hint: str) -> None:

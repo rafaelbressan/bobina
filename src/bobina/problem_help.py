@@ -223,6 +223,10 @@ FIX = {
         "literal_asterisks off."
     ),
     "M107": "Nothing to fix for bold italic. To print the asterisks, escape them: \\*\\*\\*TOTAL\\*\\*\\*.",
+    "M108": (
+        "To print the line, leave a blank line between the text and it: a line of = prints as written, a line of "
+        '- draws a divider; --- {char="="} fills the line with any character. For a title, write # Title.'
+    ),
     "M120": "Nothing to fix: the value was asked to render as Markdown (| markdown).",
     "M121": "Raw blocks cannot come from a value that is not the author's own: put them in the document.",
     "M122": (
