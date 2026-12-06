@@ -239,7 +239,7 @@ def cmd_fonts(args):
     print(f"{'FONT':24s}{'STATUS':14s}{'MIN':7s}NOTES")
     for f in rows:
         print(f"{f[0]:24s}{f[1]:14s}{f[2]:7s}{f[3]}")
-    print('\nuntested fonts: bobina measures the stem (≥ 2 dots); test one: bobina fonts test "FAMILY"')
+    print('\nuntested fonts: bobina measures the strokes printed (≥ 2 dots); test one: bobina fonts test "FAMILY"')
     print("evidence: docs/printers/mtp-ii-58.md (tests F1, F2, R5)")
     return OK
 

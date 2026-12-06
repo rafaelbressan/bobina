@@ -73,6 +73,19 @@ FIX = {
         "Grey text (.shade) keeps half its dots; below 16 px its thin strokes may vanish on paper. Make it 16px or "
         "more, or bold (docs/guides/grey-text.md)."
     ),
+    "F208": (
+        "Use the size the message names (the nearest that keeps every stroke), a bold face, or a tested font (bobina "
+        "fonts list): money and numbers must not change meaning."
+    ),
+    "F209": "Use the size the message names, or a font with even digits (Terminus, IBM Plex Mono).",
+    "F210": (
+        "Nothing to fix: bold is drawn a dot wider, as the printer font's. For the font's own bold, use the size the "
+        "message names."
+    ),
+    "F211": (
+        "Install the weight as a file of its own (a static font), or update Pillow and FreeType; bobina fonts list "
+        "names fonts that always print alike."
+    ),
     # Q codes
     "Q101": "Use a bigger module: ```qr {module=4}``` (3 is the native minimum, 4 in raster).",
     "Q102": "Use error correction M or higher: ```qr {ecc=M}```.",

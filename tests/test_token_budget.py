@@ -39,7 +39,7 @@ BUDGET = {  # tokens; set on 08/11 about 25% above the size then
     # one page per category of problem codes (generated; set on 17/11 about 25% above the size then)
     "docs/problems/drawing.md": 110,
     "docs/problems/charts.md": 360,  # set on 21/11, with charts (C101 to C109)
-    "docs/problems/fonts.md": 355,
+    "docs/problems/fonts.md": 480,  # raised for F208 to F211 (each character judged at its size): ~15% headroom
     "docs/problems/codes.md": 390,
     "docs/problems/layout.md": 430,  # raised on 17/11 for L112, L113, L114 (turned columns): ~20% headroom
     "docs/problems/images.md": 335,

@@ -110,22 +110,21 @@ Three levels, general to specific:
 2. **Aliases** — any other name in `fonts:` (`hand: Z003`), used with `{font=hand}` on a block or a span.
 3. **Family names** — `{font="Atkinson Hyperlegible"}`.
 
-`native` (the default for `body` and `title`) is the printer's internal font: fastest, sharpest, lightest on the
-battery. Any other font makes that block raster; a raster span does too (its text in the printer-font look).
+`native` (the default for `body` and `title`) is the printer's own font: fastest, sharpest. Any other font makes
+that block raster; a raster span does too (its text in the printer-font look).
 
-Fonts are looked up among the **bundled** fonts first (the same on every machine: Atkinson Hyperlegible,
-IBM Plex Mono, Barlow Condensed, Terminus, Spleen, DejaVu Sans), then among installed fonts (fontconfig).
-A font not found falls back to Atkinson Hyperlegible (`F203`).
+Fonts are looked up **bundled** first (Atkinson Hyperlegible, IBM Plex Mono, Barlow Condensed, Terminus, Spleen,
+DejaVu Sans), then installed (fontconfig; a variable font at the style named, `"Ubuntu Light"`, else Regular; `F211`).
+Not found: Atkinson Hyperlegible (`F203`).
 
-Quality nudges (the profile's printed tests):
-- below a font's **tested minimum** → `F201` with the minimum and the evidence;
-- an **untested** font: its stem measured at that size, under 2 dots → `F202`;
-- inverted raster text thinner than bold 20 px → `F204`;
-- a character the printer font lacks (emoji, arrows, `☐`) → that **line only** becomes raster (`F301`);
-  a character no font has → printed as a box (`F302`).
+Quality nudges, from the characters printed at each size:
+- below a font's **tested minimum** → `F201`; an **untested** font, strokes mostly 1 dot → `F202`;
+- a character that loses a stroke (`$` as `S`) → `F208`; uneven digits → `F209`; no bold face at that size: bold
+  a dot wider (`F210`, ⚠ not tested on paper); inverted text thinner than bold 20 px → `F204`;
+- a character the printer font lacks (emoji, `☐`) → that **line only** is raster (`F301`); in no font: a box (`F302`).
 
 **Other scripts** (Thai, Indic, Khmer, Myanmar, Ethiopic, CJK): once a document needs one, bobina
-downloads its pinned Noto font (38 KB for Thai, up to 8.3 MB for CJK), says so first (license, size; `F304`) and
+downloads its pinned Noto font (38 KB to 8.3 MB), says so first (license, size; `F304`) and
 keeps it for offline use. No network, or `bobina config set font_downloads off`: boxes and `F305` (`bobina fonts get
 thai`). Han follows `lang:` (ja, ko, zh-TW), else nearby kana or hangul, else Simplified Chinese. Such lines, Arabic
 and Hebrew too, are drawn whole.
@@ -456,19 +455,23 @@ Nudges:
 | `C108` | warning | a title names no column of the `data=` file |
 | `C109` | warning | `data=` file not read |
 | `C110` | note | label-only chart rows at its ends left out |
-| `F201` | warning | font below its tested minimum size |
-| `F202` | warning | untested font with strokes thinner than 2 dots |
-| `F203` | warning | font not found, a bundled font was used |
+| `F201` | warning | font below its tested size |
+| `F202` | warning | untested font, strokes 1 dot |
+| `F203` | warning | font not found: a bundled one |
 | `F204` | warning | inverted raster text too thin or small |
-| `F205` | warning | font size out of range (6 to 400 px), clamped |
-| `F206` | note | small white-on-black text printed bold: ink fills thin white strokes |
-| `F207` | note | small grey text may fade: half its dots are left out |
-| `F301` | note | glyph not in the printer font: line printed as an image |
-| `F302` | warning | glyph missing in every available font |
-| `F303` | note | size not supported natively, nearest native size used |
-| `F304` | note | font for another script downloaded (once; used offline from then on) |
-| `F305` | warning | font for this script not downloaded: letters print as boxes |
-| `F306` | note | no font for the locale's script: English words, its formats |
+| `F205` | warning | font size out of 6–400 px |
+| `F206` | note | small white text printed bold |
+| `F207` | note | small grey text may fade |
+| `F208` | warning | a character loses a stroke |
+| `F209` | warning | digits of uneven weight |
+| `F210` | note | bold drawn a dot wider |
+| `F211` | warning | variable font at its default weight |
+| `F301` | note | glyph not in the printer font: line drawn |
+| `F302` | warning | glyph in no font |
+| `F303` | note | size not native: the nearest |
+| `F304` | note | font for another script downloaded (once) |
+| `F305` | warning | script font not downloaded: boxes |
+| `F306` | note | no font for the locale's script: English words |
 | `Q101` | warning | QR module too small to scan reliably |
 | `Q102` | warning | QR error correction L reads with difficulty |
 | `Q103` | warning | QR wider than the paper |

@@ -35,6 +35,10 @@ CATALOG: dict[str, tuple[str, str, str]] = {
     "F205": ("warning", "font size out of range (6 to 400 px), clamped", ""),
     "F206": ("note", "small white-on-black text printed bold: ink fills thin white strokes", ""),
     "F207": ("note", "small grey text may fade: half its dots are left out", ""),
+    "F208": ("warning", "characters lose a stroke at this size and print as others ($ as S, a comma as a period)", ""),
+    "F209": ("warning", "digits of uneven weight at this size: some print heavier than the others", ""),
+    "F210": ("note", "no bold face at this size: bold drawn a dot wider", ""),
+    "F211": ("warning", "variable font printed at its default weight: this Pillow cannot choose another", ""),
     # Q codes
     "Q101": ("warning", "QR module too small to scan reliably", "N6, R5-05"),
     "Q102": ("warning", "QR error correction L reads with difficulty", "N6"),

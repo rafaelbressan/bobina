@@ -294,6 +294,9 @@ class Layout:
         fonts = meta.get("fonts") or {}
         self.fonts = {**rasterfont.DEFAULT_ROLES, **(fonts if isinstance(fonts, dict) else {})}
         self._judged: set = set()
+        self._tested: dict = {}  # (family, px, bold) -> whether the font was tested (rasterfont.judge)
+        self.font_said: dict = {}  # (code, family…) -> (message, first line, hint): F210, F211 said once at the end
+        self.glyphs: dict = {}  # (path, px, drawn bold) -> (family, first line, tested, characters printed in it)
         lang = str(meta.get("locale") or meta.get("lang") or "")
         self.scripts = scriptfonts.Resolver(nudges, lang)  # fonts for other scripts, downloaded once
         self.bars: tuple[int, ...] = ()  # the column (at 1x) of the bar of each quote being laid out, outermost first
@@ -640,11 +643,52 @@ class Layout:
                 "install it, or use a bundled font (bobina fonts list)",
             )
             ref = rasterfont.resolve("Atkinson Hyperlegible", bold)
+            shown = "Atkinson Hyperlegible"
+        else:
+            shown = family
+        if ref.lost:  # said once, at the end (glyphs_said): a trial's problems may be dropped
+            self.font_said.setdefault(
+                ("F211", family),
+                (
+                    f'font "{family}" is variable and this Pillow cannot set it to {ref.lost}: printed at its default '
+                    "weight",
+                    line,
+                    f"install its {ref.lost} weight as a font file of its own, or update Pillow",
+                ),
+            )
         key = (family.lower(), px, bold)
         if key not in self._judged:
             self._judged.add(key)
-            rasterfont.judge(family, ref, px, bold, self.n, line)
-        return ref.path
+            self._tested[key] = rasterfont.judge(shown, px, self.n, line)
+        path = ref.path
+        if bold:  # a bold face no bolder than the regular one at this size (Terminus 12px): bold drawn a dot wider
+            reg = rasterfont.resolve(family) or rasterfont.resolve("Atkinson Hyperlegible")
+            if not rasterfont.bolder(ref.path, reg.path, px):
+                if ("F210", shown, px) not in self.font_said:
+                    at = rasterfont.bold_from(ref.path, reg.path, px)
+                    self.font_said[("F210", shown, px)] = (f'font "{shown}" has no bold at {px}px: bold drawn a dot '
+                                                           "wider", line, f"its own bold from {at}px" if at else
+                                                           "nothing to fix")  # fmt: skip
+                self.untested.add("drawn-bold")
+                path = reg.path
+        synth = bold and "bold" not in path.lower()
+        self.glyphs.setdefault((path, px, synth), (shown, line, self._tested.get(key, True), set()))
+        return path
+
+    def glyphs_of(self, path: str, px: int, bold: bool, text: str) -> None:
+        """The characters a job prints in a font (a path font_path gave) at a size: judged at the end (glyphs_said)."""
+        got = self.glyphs.get((path, px, bold and "bold" not in path.lower()))
+        if got is not None:
+            got[3].update(text)
+
+    def glyphs_said(self) -> None:
+        """F208, F209, F202 for each font and size the job printed in: how the characters it used come out (a font
+        only charts drew in: its strokes, judged on a sample); and F210, F211, once each."""
+        for (code, *_), (msg, line, hint) in self.font_said.items():
+            self.n.add(code, msg, line, hint)
+        for (path, px, synth), (family, line, tested, chars) in self.glyphs.items():
+            for code, msg, hint, ev in rasterfont.judge_glyphs(family, path, px, synth, "".join(chars), tested):
+                self.n.add(code, msg, line, hint, ev)
 
     def script_parts(self, piece: str, path: str, fallback: str, line, context: str) -> list[tuple[str, str]]:
         """A word the block's font cannot draw -> [(text, font file)]: the block's font, the bundled fallback,
@@ -779,6 +823,9 @@ class Layout:
                             icon=icons.name_of(txt) or "" if len(txt) == 1 else "",
                         )
                     )
+        for t in toks:
+            if not (t.icon or t.space or t.brk):
+                self.glyphs_of(t.path, t.px, t.bold, t.text)
         rtl = scriptfonts.base_rtl(self.text(context))
         pimg = None
         if prefix:
@@ -940,11 +987,11 @@ class Layout:
         more than the paper's columns: the views widen), a letter or icon wider than the line's `room` dots (left
         whole by layout_lines, which cuts longer words onto new lines) cut where the paper cuts it. Inverted words
         stay inverted (the rest of a drawn line is plain, as on paper)."""
-        out, x = [], 0
+        out, x = [], 0.0
         for t in toks:
-            w = t.width()
+            w = t.adv()
             k = len(t.text)
-            while k and x + w > room and replace(t, text=t.text[:k]).width() > room - x:
+            while k and x + w > room and replace(t, text=t.text[:k]).adv() > room - x:
                 k -= 1  # the letters whose advance ends on the paper (render_block draws past it: the paper cuts it)
             out += [Cell(ch, wide=is_wide(ch), invert=t.invert, shade=t.shade) for ch in t.text[:k]]
             x += w
@@ -1206,6 +1253,7 @@ class Layout:
             tear_at = max(0, feed - min(feed, max(1, int(self.p.get("margins.tear_dots", 40)))))  # 1 dot after it
         rows.append(FeedRow(feed, mark="tear", tear_at=tear_at))
         self.white_said()
+        self.glyphs_said()
         return rows
 
     def blocks(self, blocks, indent: int) -> list:
@@ -4218,7 +4266,9 @@ class Layout:
                    row: Attrs | None = None) -> list[_TLine]:  # fmt: skip
         """One table row as printed lines: each cell wrapped at its spaces to its width (in the ink's measure; a
         span's: the widths it covers and the spaces between them) and aligned (:-- --: :-:, or its class). A word
-        longer than its column is cut and said (L101), but not in columns given a width: that is what was asked."""
+        longer than its column is cut and said (L101), but not in columns given a width: that is what was asked;
+        unless the word has no more letters than the width asks (Código in bold, wider than 6 of the font's "0":
+        the width did not count on letters that wide)."""
 
         def split_in(cell: list[Cell]):
             around = "".join(c.ch for c in cell)
@@ -4230,8 +4280,26 @@ class Layout:
 
             return split
 
+        def fixed_in(cols: int):
+            def split(word, at):
+                if len(word) <= cols:  # as many letters as asked for, wider (bold, a W): the width falls short
+                    bold = " (bold)" if any(c.bold for c in word) else ""
+                    hint = f"its letters are wider than the font's 0{bold}: width={ink.units(word)}ch"
+                    self.said_cut("".join(c.ch for c in word), f"{cols} columns in a table", t.line, hint)
+
+            return split
+
         def quiet(word, at):
             pass
+
+        def say(s: _Slot):
+            if not lay:
+                return split_in(_at(cells_row, s.first, []))
+            if lay.quiet:
+                return quiet
+            if all(lay.fixed[i] is not None for i in s.cols):
+                return fixed_in(_span(widths, s))
+            return split_in(_at(cells_row, s.first, []))
 
         slots = slots or [_Slot(i, i, _at(t.aligns, i, "left")) for i in range(len(widths))]
         wrapped = [
@@ -4239,9 +4307,7 @@ class Layout:
                 word_tokens(_at(cells_row, s.first, []), pieces=True),
                 _span(widths, s) * ink.scale,
                 0,
-                quiet
-                if lay and (lay.quiet or all(lay.fixed[i] is not None for i in s.cols))
-                else split_in(_at(cells_row, s.first, [])),
+                say(s),
                 ink.measure,
             )  # fmt: skip
             for s in slots
@@ -5103,7 +5169,8 @@ class _FontInk:
         self.line_h = self.text_h + (max(2, round(px * 0.25)) if leading is None else leading)  # as a paragraph
         for cs in cells:
             for c in cs:
-                self.path(c)
+                if not icons.is_icon(c.ch):
+                    lay.glyphs_of(self.path(c), px, c.bold, c.ch)
 
     def path(self, c: Cell) -> str:
         key = (c.ch, c.bold)
