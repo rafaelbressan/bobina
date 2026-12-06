@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
+CELL_BREAK = "\r"  # the text of a Run that is an author's <br> in a table cell: a line break there (Layout.table_cell)
+
 
 @dataclass
 class Attrs:

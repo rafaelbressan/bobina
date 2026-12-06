@@ -15,6 +15,7 @@ from mdit_py_plugins.attrs import attrs_plugin
 from .charts import CLASSES as CHART_CLASSES
 from .charts import KEYS as CHART_KEYS
 from .model import (
+    CELL_BREAK,
     Attrs,
     Block,
     Div,
@@ -85,7 +86,8 @@ KNOWN_KEYS = {
 }
 
 ATTR_TAIL = re.compile(r"\s*\{([^{}]*)\}\s*$")
-CELL_BREAK = re.compile(r"\s*<br\s*/?>\s*", re.IGNORECASE)  # <br>, <br/>, <br />: a line break in a table cell
+BR_RE = re.compile(r"\s*<br\s*/?>\s*", re.IGNORECASE)  # <br>, <br/>, <br />: a line break in a table cell
+CELL_LT = "\x01"  # after an escaped < in a table cell (\<br>): no line break (_cell_lt_rule); never printed
 ATTRS_ONLY = re.compile(r"\s*\{([^{}]*)\}\s*")  # a line, or a cell, that is only {…}
 DIVIDER_RE = re.compile(r"^\s*(?:-{3,}|\*{3,}|_{3,})\s*\{([^{}]*)\}\s*$")
 TASK_RE = re.compile(r"^\[([ xX])\]\s+")
@@ -210,6 +212,16 @@ def _star_run_rule(state, silent: bool) -> bool:
     return True
 
 
+def _cell_lt_rule(state) -> None:
+    """An escaped < in a table cell (\\<br>, &lt;br>) is still text_special here: marked (CELL_LT) so that
+    inline_runs does not read it as a <br>, and taken out there."""
+    for k, tok in enumerate(state.tokens):
+        if tok.type == "inline" and tok.children and k and state.tokens[k - 1].type in ("th_open", "td_open"):
+            for child in tok.children:
+                if child.type == "text_special" and child.content == "<":
+                    child.content = "<" + CELL_LT
+
+
 def _stars_rule(state) -> None:
     """Lists, for M106 and M107, the asterisk runs kept as written and the ***text*** read as bold italic (an em
     and a strong opened by the same three asterisks): env["stars"] holds (line, kind, text). A run left in a text
@@ -287,6 +299,7 @@ def _md(icons: bool = True) -> MarkdownIt:
     md.block.ruler.before("fence", "fenced_div", _div_rule, {"alt": ["paragraph", "reference", "blockquote", "list"]})
     md.inline.ruler.before("emphasis", "star_run", _star_run_rule)
     md.core.ruler.before("text_join", "stars", _stars_rule)
+    md.core.ruler.before("text_join", "cell_lt", _cell_lt_rule)
     if icons:
         md.core.ruler.before("text_join", "icons", _icons_rule)
     return md
@@ -304,16 +317,16 @@ def _span_attrs(node) -> Attrs:
 
 def inline_runs(node, base: Run | None = None, cell: bool = False) -> list[Run]:
     """Inline SyntaxTreeNode -> list of styled runs ('\n' runs for line breaks). cell: a table cell's, where the
-    author's <br> is a line break (a value from --data or --set stays as it is: data is literal)."""
+    author's <br> is a CELL_BREAK run (a value from --data or --set stays as it is: data is literal)."""
     out: list[Run] = []
     base = base or Run("")
 
     def text_run(text: str, st: Run) -> None:
-        for k, part in enumerate(CELL_BREAK.split(text) if cell else [text]):
+        for k, part in enumerate(BR_RE.split(text) if cell else [text]):
             if k:
-                out.append(Run("\n"))
+                out.append(Run(CELL_BREAK))
             if part:
-                out.append(Run(**{**st.__dict__, "text": part}))
+                out.append(Run(**{**st.__dict__, "text": part.replace(CELL_LT, "")}))
 
     def style(r: Run, **kw) -> Run:
         d = dict(r.__dict__)

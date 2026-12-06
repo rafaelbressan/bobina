@@ -551,5 +551,18 @@ def test_a_br_from_data_or_in_code_stays_as_it_is():
     assert "Rice<br>Beans" in lines(res)[1] and "a<br>b" in lines(res)[1]
 
 
+def test_an_escaped_br_stays_text_and_a_markdown_value_s_newline_stays_a_space():
+    res = build("| A | B |\n|---|--:|\n| a \\<br>b | x&lt;br&gt;y |\n| e \\< f | 1 |\n{.compact}\n")
+    assert lines(res)[1:] == ["a <br>b x<br>y", "e < f        1"]
+    res = build(BILL + "| {{ item | markdown }} | 1 | 9,00 |\n", fields={"item": Tainted("one\ntwo")})
+    assert lines(res)[1].startswith("one two")
+
+
+def test_a_br_in_the_value_of_a_table_of_pairs_starts_on_the_label_s_line():
+    res = build("| | |\n|---|--:|\n| TOTAL | 1<br>2 |\n| Forma de<br>pagamento | Pix<br>(QR) |\n")
+    assert lines(res) == ["TOTAL                          1", "                               2", "Forma de",
+                          "pagamento                    Pix", "                            (QR)"]  # fmt: skip
+
+
 def test_a_br_in_a_paragraph_is_not_a_tables():
     assert lines(build("Qtd<br>Un\n")) == ["Qtd<br>Un"]

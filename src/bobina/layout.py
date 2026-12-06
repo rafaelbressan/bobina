@@ -13,7 +13,7 @@ from PIL import Image, ImageChops, ImageDraw, ImageOps
 
 from . import charts, icons, imaging, preview, rasterfont, scriptfonts, sources
 from .emulator import CHECKBOX, Emulator
-from .model import Attrs, Div, Divider, Document, Fence, Heading, ListBlock, Paragraph, Quote, Run, Table
+from .model import CELL_BREAK, Attrs, Div, Divider, Document, Fence, Heading, ListBlock, Paragraph, Quote, Run, Table
 from .model import Image as ImageBlock
 from .nudges import Nudges, SecurityError, not_a_value
 from .rows import BarcodeRow, BitmapRow, Boxed, Cell, Column, Columned, FeedRow, QRRow, RawRow, TextRow, columns
@@ -3545,8 +3545,8 @@ class Layout:
             self.n.add("M101", f"{' and '.join(idle)} on a span in a table cell {'does' if len(idle) == 1 else 'do'} "
                        "nothing", line, CELL_HINT)  # fmt: skip
         lines: list[list[Cell]] = [[]]
-        for r in runs:  # a <br> (the parser's "\n" run) starts a line; a value's own newline is a space
-            if r.text == "\n":
+        for r in runs:  # a <br> (the parser's CELL_BREAK run) starts a line; a value's own newline is a space
+            if r.text == CELL_BREAK:
                 lines.append([])
             else:
                 lines[-1] += [c or Cell(" ") for c in self.cells_from_runs([r], {"bold": bold})]
@@ -3815,8 +3815,8 @@ class Layout:
         """A row of a table of pairs (_pairs): the left and the right cell on one line when both fit with a column
         of space between them, the right one as wide as its text and the left taking the rest; else each on lines
         of their own across the table, the left first, then the right (aligned as its column), the right on the
-        left's last line when it fits there (a <br> in the left: on its last line). A span is one cell across both
-        columns, as in any table."""
+        left's last line when it fits there (a <br> in either: the right's first line on the left's last). A span is
+        one cell across both columns, as in any table."""
         slots = slots or [_Slot(i, i, _at(t.aligns, i, "left")) for i in range(len(widths))]
         if len(slots) != 2:
             return self.table_wrap(t, cells_row, widths, ink, lay, slots, row)
@@ -3834,12 +3834,13 @@ class Layout:
                 ln.hug = True
             wrapped.append(lines)
         (lefts, rights), space = wrapped, ink.measure([Cell(" ")])
-        if len(lefts) > 1 and len(rights) == 1:  # the left wraps: the right on its last line when it fits there
-            last = lefts[-1].segs[0]
-            if ink.measure(last) + space + ink.measure(right) <= lay.pair_room:
-                mine = [total - 1 - ink.units(right), ink.units(right)]
-                lefts[-1:] = [_TLine([], [last, right], slots, row or Attrs(), widths=mine, hug=True)]
-                rights = []
+        # the left wraps (or a <br> breaks either): the right's first line on the left's last when it fits there
+        if lefts and rights and (len(lefts) > 1 and len(rights) == 1 or broken):
+            last, first = lefts[-1].segs[0], rights[0].segs[0]
+            if ink.measure(last) + space + ink.measure(first) <= lay.pair_room:
+                mine = [total - 1 - ink.units(first), ink.units(first)]
+                lefts[-1:] = [_TLine([], [last, first], slots, row or Attrs(), widths=mine, hug=True)]
+                rights = rights[1:]
         out = lefts + rights
         if not out:  # no text in either cell: a blank line, its marks around nothing
             out = self.table_wrap(t, cells_row, widths, ink, lay, slots, row)

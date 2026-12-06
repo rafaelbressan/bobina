@@ -18,7 +18,7 @@ from pathlib import Path
 from PIL import Image, ImageChops, ImageDraw
 
 from . import datasource, icons, imaging, rasterfont, templating
-from .model import Attrs, Run, Table
+from .model import CELL_BREAK, Attrs, Run, Table
 from .nudges import SecurityError, not_a_value
 from .rows import BitmapRow, FeedRow
 
@@ -159,7 +159,7 @@ def count(lay, t: Table, key: str, least: int, most: int = 1_000_000) -> int | N
 
 
 def cell_text(lay, runs) -> str:
-    return lay.text("".join(" " if r.text == "\n" else r.text for r in runs)).strip()  # a <br>: a space
+    return lay.text("".join(" " if r.text == CELL_BREAK else r.text for r in runs)).strip()  # a <br>: a space
 
 
 def typed(lay, t: Table) -> Source:

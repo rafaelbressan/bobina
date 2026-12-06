@@ -21,7 +21,7 @@ whole cell), `.shade` (light grey dots behind the text), and `.left` `.center`
 
 `<br>` (or `<br/>`, `<br />`) in a cell's text starts a new line in it, title or body (`| Qtd<br>Un |`, as GitHub
 shows it): the column is as wide as its longest line. In a table of pairs the value goes on the label's last line.
-A `<br>` from data (`--data`, `--set`) prints as it is.
+`\<br>` and a `<br>` from data (`--data`, `--set`) print as written.
 
 ```markdown
 | Item | Qty | Price {.invert} |
