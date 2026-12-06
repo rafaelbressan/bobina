@@ -770,7 +770,7 @@ Pandoc syntax: `.class`, `key=value`, `key="quoted value"`. They go:
 | `tracking=` | extra space after each character, in dots (≤ 32). Printer font: `ESC SP n`, ×2 at 2× width (not on the MTP-II: `native.tracking_unscaled_at`) | ✓ |
 | `indent=` | left indent: `indent=4` columns, or `indent=3mm` / `24px`; wrapped lines stay aligned | ✓ |
 
-Unknown classes or keys, and those a block does not take (`leading=` on a table), give `M101`: ignored.
+Unknown classes or keys, and those a block does not take (`indent=` on a table), give `M101`: ignored.
 
 ## 4. Fonts ✓
 

@@ -106,7 +106,7 @@ bobina prints anyway and says what to fix (`bobina check FILE`: without printing
 | `M101` | a value in capitals | `style=RECEIPT: values are lowercase` |
 | `M101` | a width it cannot read; the column is `auto` | `width=abc` |
 | `M101` | a column setting in a body cell | `prefix= works at the end of a title cell, for its column` |
-| `M101` | something a table does not take | `leading= does nothing on a table` |
+| `M101` | something a table does not take | `indent= does nothing on a table` |
 | `L101` | a word longer than a column without `width=` was cut | `word 'DESCRICAO…' split at 8 columns in a table` |
 | `L106` | the table was turned | `a table of 9 columns … prints VERTICALLY…` |
 | `L107` | the columns do not fit as given | `column widths add up to 61 columns, the paper has 48: scaled down` |
