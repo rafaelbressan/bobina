@@ -115,8 +115,8 @@ def test_forcing_and_the_document_default_skip_the_guess(tmp_path):
         "---\nimage: {dither: bayer}\n---\n![](l.png)\n",
     ):
         assert "I109" not in codes(build(src, base_dir=str(tmp_path))), src  # the writer chose: nothing to say
-    sharp = build("![](l.png){.threshold}\n", base_dir=str(tmp_path))
-    dithered = build("![](l.png){.dither}\n", base_dir=str(tmp_path))
+    sharp = build("![](l.png){width=full .threshold}\n", base_dir=str(tmp_path))  # enlarged: grey edges to treat
+    dithered = build("![](l.png){width=full .dither}\n", base_dir=str(tmp_path))
     assert sharp.data != dithered.data and "I109" not in codes(sharp)
 
 

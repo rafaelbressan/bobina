@@ -116,7 +116,7 @@ def test_length_auto_keeps_a_qr_at_its_size_and_fits_an_image_to_the_height(tmp_
     (row,) = labels(build(cols(qr, "![](bar.png)", opts="length=auto"), base_dir=str(tmp_path)))
     (_, w_qr), (_, w_img) = spans(row)
     assert 9 <= w_qr <= 14  # the QR at its own size, not stretched along the label
-    assert w_img == 10  # 120 dots wide: 360 tall; one letter more would pass the 384 of the label
+    assert w_img == 9  # at its own size, 100x300 (never enlarged without width=): 9 letters hold its 100 dots
 
 
 # --- placing and turning ------------------------------------------------------------------------------------------

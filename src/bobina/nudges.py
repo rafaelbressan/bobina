@@ -43,12 +43,12 @@ CATALOG: dict[str, tuple[str, str, str]] = {
     "Q101": ("warning", "QR module too small to scan reliably", "N6, R5-05"),
     "Q102": ("warning", "QR error correction L reads with difficulty", "N6"),
     "Q103": ("warning", "QR wider than the paper", ""),
-    "Q104": ("warning", "barcode wider than the paper", ""),
+    "Q104": ("warning", "code wider than the paper", ""),
     "Q105": ("note", "barcode preview is approximate (no encoder for this type)", ""),
     "Q106": ("warning", "barcode type not supported by this printer", "N6"),
     "Q107": ("warning", "barcode type prints but phones struggle to read it", "N6"),
     "Q108": ("warning", "barcode module too thin to scan", "N6"),
-    "Q109": ("warning", "invalid barcode content", ""),
+    "Q109": ("warning", "content a code cannot hold, or none", ""),
     "Q110": ("warning", "barcode turned vertical to fit the paper", ""),
     "Q111": (
         "warning",
@@ -67,6 +67,7 @@ CATALOG: dict[str, tuple[str, str, str]] = {
     ),
     "Q114": ("note", "a code in an inverted box keeps black on white, in a white margin (scanners need it)", ""),
     "Q115": ("warning", "a code in an inverted box without its whole white margin, or white on black", ""),
+    "Q116": ("warning", "EAN/UPC check digit wrong: printed right", ""),
     # L layout
     "L101": ("warning", "word longer than the line was split", ""),
     "L102": ("note", "long print", ""),
@@ -98,6 +99,8 @@ CATALOG: dict[str, tuple[str, str, str]] = {
     ),
     "I110": ("note", "a turned image prints smaller: its corners need room on the paper", ""),
     "I111": ("warning", "crop= outside the image: cut to the image, or printed uncropped", ""),
+    "I112": ("warning", "image longer than a metre of paper", ""),
+    "I113": ("warning", "image with no ink: it prints blank paper", ""),
     # E errors: the job stops, nothing prints (exit code in docs/CLI.md)
     "E101": ("error", "command line usage", ""),
     "E102": ("error", "this command takes one document", ""),
