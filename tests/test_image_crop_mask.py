@@ -44,6 +44,9 @@ def quadrants(path, size=(200, 100), black=(0,), fmt=None):
 
 
 def run(tmp_path, attrs: str, name: str = "q.png") -> object:
+    """The image at the paper's width (width=full unless `attrs` say a width): without it a small test image prints at
+    its own size."""
+    attrs = attrs if "width=" in attrs else f"width=full {attrs}"
     return build(f"![]({name}){{{attrs}}}\n", base_dir=str(tmp_path))
 
 

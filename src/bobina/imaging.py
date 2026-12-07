@@ -118,6 +118,41 @@ def otsu(hist: list[int]) -> int:
     return best[1]
 
 
+TWO_INKS = (0.005, 0.10, 0.10)  # least share of the image of the dark ink, the lighter ink and the paper …
+TWO_INKS_SPREAD = 64  # … whose mean brightness differ this much: a drawing in two inks (text on a light fill)
+
+
+def ink_levels(im: Image.Image) -> tuple[int, int] | None:
+    """A drawing in two inks and paper (black text on a pink fill): the cuts (dark, light) of Otsu's three classes,
+    black below `dark`, grey up to `light`, paper above. None when the image is one ink on paper (a cut is enough):
+    a class too small (the grey edges of a black logo) or too close in brightness to its neighbour."""
+    hist = im.convert("L").histogram()[:256]
+    total = sum(hist)
+    count, mass = [0] * 257, [0] * 257
+    for i, c in enumerate(hist):
+        count[i + 1], mass[i + 1] = count[i] + c, mass[i] + i * c
+    present = [i for i, c in enumerate(hist) if c]
+    if len(present) < 3:
+        return None
+    best = (0.0, 0, 0)
+    for a, t1 in enumerate(present[1:-1], 1):  # cuts at levels that occur: classes [0,t1) [t1,t2) [t2,256)
+        w0, s0 = count[t1], mass[t1]
+        for t2 in present[a + 1 :]:
+            w1, s1 = count[t2] - w0, mass[t2] - s0
+            w2, s2 = total - count[t2], mass[256] - mass[t2]
+            spread = s0 * s0 / w0 + s1 * s1 / w1 + s2 * s2 / w2
+            if spread > best[0]:
+                best = (spread, t1, t2)
+    _, t1, t2 = best
+    w = (count[t1], count[t2] - count[t1], total - count[t2])
+    if not all(n >= share * total for n, share in zip(w, TWO_INKS, strict=True)):
+        return None
+    m = (mass[t1] / w[0], (mass[t2] - mass[t1]) / w[1], (mass[256] - mass[t2]) / w[2])
+    if m[1] - m[0] < TWO_INKS_SPREAD or m[2] - m[1] < TWO_INKS_SPREAD:
+        return None
+    return t1, t2
+
+
 def threshold_level(im: Image.Image) -> int:
     """The level for a threshold chosen from the image ('L'): black below it. One grey level only: nothing to
     split, so the middle decides (a flat black square prints black, a flat light one stays paper)."""
@@ -127,10 +162,16 @@ def threshold_level(im: Image.Image) -> int:
     return otsu(hist) + 1
 
 
-def dither(im: Image.Image, kind: str, level: int = 128) -> Image.Image:
-    """'L' -> '1'. kind: fs | atkinson | bayer | threshold (black below `level`)."""
+def dither(im: Image.Image, kind: str, level: int | tuple[int, int] = 128) -> Image.Image:
+    """'L' -> '1'. kind: fs | atkinson | bayer | threshold (black below `level`; a pair (dark, light): black below
+    dark, the grey chessboard up to light, paper above: ink_levels)."""
     if kind == "fs":
         return im.convert("1")
+    if kind == "threshold" and isinstance(level, tuple):
+        dark, light = level
+        black = im.point(lambda p: 0 if p < dark else 255)
+        grey = ImageChops.lighter(im.point(lambda p: 0 if p < light else 255), chessboard(im.width, im.height))
+        return ImageChops.darker(black, grey).convert("1", dither=Image.NONE)
     if kind == "threshold":
         return im.point(lambda p: 255 if p >= level else 0).convert("1", dither=Image.NONE)
     w, h = im.size
@@ -174,11 +215,12 @@ def photo(
     gamma: float,
     kind: str,
     brightness: float = 1.0,
-    level: int | None = None,
+    level: int | tuple[int, int] | None = None,
     flat: bool = False,
 ) -> Image.Image:
     """Prepared like the R6 winners: autocontrast, gamma, unsharp, dither. threshold: black below `level`
-    (0-255); None picks the level between ink and paper on the resized image. flat: already through flatten()."""
+    (0-255; a pair: two inks, dither); None picks the level between ink and paper on the resized image. flat:
+    already through flatten()."""
     im = (im if flat else flatten(im)).convert("L")
     h = max(1, round(im.height * width / im.width))
     im = im.resize((width, h), Image.LANCZOS)
@@ -293,18 +335,18 @@ def grey_ink(im: Image.Image, x0: int = 0, y0: int = 0) -> Image.Image:
     """A glyph drawn grey (mode L, black on white; its ink: below 128): its ink kept on the chessboard, the rest
     paper. (x0, y0): where the picture's corner falls on its line, so glyphs side by side share one chessboard."""
     g = im.convert("L")
-    step = 2 * GREY_DOT
-    tile = Image.new("L", (step, step), 255)
-    ImageDraw.Draw(tile).rectangle((0, 0, GREY_DOT - 1, GREY_DOT - 1), fill=0)
-    ImageDraw.Draw(tile).rectangle((GREY_DOT, GREY_DOT, step - 1, step - 1), fill=0)
-    board = Image.new("L", (g.width + step, g.height + step), 255)
-    for y in range(0, board.height, step):
-        for x in range(0, board.width, step):
-            board.paste(tile, (x, y))
-    dx, dy = x0 % step, y0 % step
-    board = board.crop((dx, dy, dx + g.width, dy + g.height))  # 0 where the chessboard keeps ink
     ink = g.point(lambda v: 0 if v < 128 else 255)
-    return ImageChops.lighter(ink, board)
+    return ImageChops.lighter(ink, chessboard(g.width, g.height, x0, y0))
+
+
+def chessboard(width: int, height: int, x0: int = 0, y0: int = 0) -> Image.Image:
+    """The grey of grey text, GREY_DOT-dot squares ('L': 0 where it keeps ink), its corner at (x0, y0) of the
+    pattern."""
+    step = 2 * GREY_DOT
+    rows = [bytes(0 if ((x + x0) // GREY_DOT + k) % 2 == 0 else 255 for x in range(width)) for k in (0, 1)]
+    band = b"".join(rows[(y + y0) // GREY_DOT % 2] for y in range(step))  # one period down: row by row from y0
+    data = band * (height // step + 1)
+    return Image.frombytes("L", (width, height), data[: width * height])
 
 
 def thicken_down(im: Image.Image, ink: int = 0) -> Image.Image:

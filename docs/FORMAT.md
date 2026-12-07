@@ -170,7 +170,7 @@ https://example.com
 ````
 
 `module=` dots per module (profile default 4; minimum 3 native, 4 raster → `Q101`), `ecc=L|M|Q|H` (`L` → `Q102`),
-`width=` (native: module ≤ 16), `render=raster`, `caption="Menu"`. Content no QR holds → `Q109`, not printed.
+`width=` (native: module ≤ 16), `render=raster`, `caption="Menu"`. Empty, or more than a QR holds → `Q109`, not printed.
 An image keeps its 2-module quiet zone on the paper (`Q103`: a smaller module). The MTP-II's own QR always
 has 5-dot modules (version 3–7): `width=` prints an image that wide; `module=` or more data, an image with `Q113`.
 
@@ -185,8 +185,8 @@ ABC-123
 `type=code128` (default) `ean13 ean8 upca code39 code93 codabar itf`: native, an exact preview. `module=` (minimum 2), `height=` dots (default 80), `text=below|above|both|none`, `width=` (module ≤ 6). `orientation=auto|horizontal|vertical`:
 `auto` turns a barcode wider than the paper **vertical**, along the paper, never cut (`Q110`); vertical barcodes are raster with module ≥ 4 along the paper and a
 10-module white margin (measured: 2 and 3 did not scan). CODE39 gets the firmware's mod-43 check character in the
-bars (not in the text). 1–250 printable ASCII characters; types the profile does not support → `Q106`; weak types
-(ITF) → `Q107`.
+bars (not in the text). 1–250 printable ASCII characters (else `Q109`); EAN/UPC: a wrong check digit is
+printed right (`Q116`); types the profile lacks → `Q106`; weak types (ITF) → `Q107`.
 
 ### 6.3 Payment codes (`pay`) ✓
 
@@ -236,7 +236,8 @@ long text
 ````
 
 Raster (no native Data Matrix; the native PDF417 does not work). Data Matrix: `module=` (≥ 4),
-`size=`. PDF417: `module=`, `ratio=`, `columns=`.
+`size=`. PDF417: `module=`, `ratio=`, `columns=`. Too wide: a smaller module, down to 2, or left out
+(`Q104`): never cut.
 
 ### 6.5 Images ✓
 
@@ -244,13 +245,13 @@ Raster (no native Data Matrix; the native PDF417 does not work). Data Matrix: `m
 
 - Path relative to the document; `data:image/…;base64,…` embeds it (≤ 10 MB).
 - Formats: PNG, JPEG, GIF (first frame), WebP, BMP, TIFF; **SVG** and **PDF pages** (`page=N`, default 1) are
-  rendered at the target width (extras `bobina[svg]`, `bobina[pdf]`; missing → `I105`); they print as
-  line art unless `.dither` or `dither=`.
-- `https://` URLs only with `--allow-net` on the command line (`I103` otherwise); public hosts only,
-  no redirects, ≤ 10 MB (`I106`); every fetch is reported (`I104`). A document cannot enable the network.
-- `width=` (default: the paper width), `dither=floyd-steinberg|atkinson|bayer|threshold`,
-  `gamma=` (defaults: front matter `image:`, then the profile).
-- A drawing prints black and white, a photo dithered (`I109`); `.dither`, `.threshold`, `threshold=60%` choose.
+  drawn at the width printed (extras `bobina[svg]`, `bobina[pdf]`, else `I105`), as line art unless `.dither`.
+- `https://` only with `--allow-net` on the command line (`I103` otherwise): public hosts, no redirects,
+  ≤ 10 MB (`I106`), each fetch said (`I104`). A document cannot enable the network.
+- `width=` (default: its own size, a pixel a dot, at most the paper's; SVG/PDF: the paper's),
+  `dither=floyd-steinberg|atkinson|bayer|threshold`, `gamma=` (defaults: front matter `image:`, then the profile).
+- A drawing prints black and white (two inks: light one grey, ⚠ not tested on paper), a photo dithered
+  (`I109`); `.dither`, `.threshold`, `threshold=60%` choose. Over a metre `I112`, no ink `I113`.
 - In order: `crop=x,y,w,h` (viewer pixels or `%`; SVG/PDF: `%`; `I111`), `.invert`, `rotate=` any
   angle, `mirror=x|y|xy` (`.mirror`: x), fitted whole (`I110`), `mask=circle|ellipse|rounded`
   (`radius=3mm|12|10%`): paper outside.
@@ -477,21 +478,22 @@ Nudges:
 | `Q102` | warning | QR error correction L reads with difficulty |
 | `Q103` | warning | QR wider than the paper |
 | `Q104` | warning | barcode wider than the paper |
-| `Q105` | note | barcode preview is approximate (no encoder for this type) |
-| `Q106` | warning | barcode type not supported by this printer |
-| `Q107` | warning | barcode type prints but phones struggle to read it |
+| `Q105` | note | barcode preview approximate (no encoder) |
+| `Q106` | warning | barcode type this printer lacks |
+| `Q107` | warning | barcode type phones read badly |
 | `Q108` | warning | barcode module too thin to scan |
-| `Q109` | warning | invalid barcode content |
+| `Q109` | warning | invalid or empty code content |
 | `Q110` | warning | barcode turned vertical to fit the paper |
-| `Q111` | warning | payment code not built: an attribute is missing or invalid (left out, exit 9) |
-| `Q112` | warning | contact code not built: the network or its value is wrong (left out, exit 9) |
-| `Q113` | note | native QR with fixed modules: this QR printed as an image |
+| `Q111` | warning | payment code not built: an attribute missing or wrong (exit 9) |
+| `Q112` | warning | contact code not built: network or value wrong (exit 9) |
+| `Q113` | note | fixed-module native QR: printed as an image |
 | `Q114` | note | code in an inverted box: black on white |
 | `Q115` | warning | … its margin short, or reversed |
+| `Q116` | warning | EAN/UPC check digit wrong: printed right |
 | `L101` | warning | word longer than the line was split |
 | `L102` | note | long print |
-| `L103` | warning | preformatted line longer than the paper was wrapped |
-| `L104` | warning | rotated block wider than the paper was cropped |
+| `L103` | warning | preformatted line wrapped to the paper |
+| `L104` | warning | rotated block cropped to the paper |
 | `L105` | warning | nothing printable: every block was skipped |
 | `L106` | note | table turned vertical |
 | `L107` | warning | table columns narrowed to fit the paper |
@@ -502,24 +504,26 @@ Nudges:
 | `L112` | note | turned label too tall: more labels, or a picture shrunk |
 | `L113` | note | `rotate=90` on columns: `orientation=vertical` meant? |
 | `L114` | warning | turned label: a block cut across its lines |
-| `I101` | warning | image not found, unreadable or in an unsupported format |
+| `I101` | warning | image not found, unreadable or unsupported |
 | `I102` | note | image downscaled to the paper width |
 | `I103` | warning | network image skipped (`--allow-net` if trusted) |
 | `I104` | note | image fetched from the network |
 | `I105` | warning | PDF/SVG support not installed |
-| `I106` | warning | network source refused (private address, redirect, type, size) |
+| `I106` | warning | network source refused (address, redirect, type, size) |
 | `I107` | warning | a path with a space: write `![](<a b.png>)` |
-| `I108` | warning | image outside its folder and `image_dirs` (`--sandbox`, MCP) |
-| `I109` | note | an image read as a drawing (black and white) or a photo (dithered) |
+| `I108` | warning | image outside its folder and `image_dirs` |
+| `I109` | note | image read as a drawing or a photo |
 | `I110` | note | a slanted image prints smaller, to fit its corners |
 | `I111` | warning | `crop=` past the image's edges |
+| `I112` | warning | image longer than a metre of paper |
+| `I113` | warning | image with no ink: blank paper |
 | `P101` | warning | the paper roll is almost over (estimate) |
-| `P102` | warning | the print is longer than the paper left on the roll (estimate) |
-| `P103` | warning | the roll is narrower than this printer's paper (recorded anyway) |
+| `P102` | warning | print longer than the paper left (estimate) |
+| `P103` | warning | roll narrower than the printer's paper (recorded) |
 | `P104` | note | roll length not set: no paper estimate |
 | `P105` | note | `--compact`: labels print at once, without stops |
 | `P106` | note | `--step` without a terminal: labels print at once |
-| `P201` | warning | raw bytes bypass every check and are not previewed |
+| `P201` | warning | raw bytes: no check, no preview |
 | `P301` | note | this job uses a feature not tested on paper yet |
 | `P302` | note | a payment code nobody has scanned with its app yet |
 | `P303` | note | a contact code nobody has scanned with its app yet |
@@ -530,7 +534,7 @@ Nudges:
 | `M101` | warning | unknown attribute |
 | `M102` | note | unknown block type, printed as preformatted text |
 | `M103` | note | attribute not implemented yet (ignored) |
-| `M104` | note | a `{…}` after a table's title row: GitHub shows the table as text |
+| `M104` | note | `{…}` after a table's title row: GitHub shows text |
 | `M105` | warning | a `:::` block is never closed |
 | `M106` | note | 4+ asterisks printed as written (`literal_asterisks: false`: bold) |
 | `M107` | note | `***text***` is bold italic |
@@ -538,27 +542,27 @@ Nudges:
 | `M120` | note | field rendered as Markdown |
 | `M121` | warning | raw block removed from a variable |
 | `M122` | warning | image removed (not the author's value) |
-| `M123` | warning | code block, `:::` or link definition removed (not the author's value) |
+| `M123` | warning | code block, `:::` or link definition removed from a value |
 | `M124` | warning | reserved characters removed |
 | `M130` | warning | undefined variable printed as empty |
 | `M131` | warning | required template field is empty |
 | `M140` | warning | counter passed its stop value |
-| `M150` | warning | `--join`: rows of the main source without a match (joined fields empty) |
-| `M151` | warning | `--join`: the joined source repeats a key (the first row is used) |
+| `M150` | warning | `--join`: main rows without a match (joined fields empty) |
+| `M151` | warning | `--join`: a key repeated in the joined source (first row used) |
 | `M152` | warning | `--join`: a column in two sources; `{{ col }}` is the main one's |
-| `M153` | warning | data values lost: a row with more fields than the header, or values under an empty header |
-| `M154` | warning | the data header repeats a column name (the last one is used) |
-| `M155` | note | a data source was renamed because a column has its name |
+| `M153` | warning | data values lost: more fields than the header, or under an empty one |
+| `M154` | warning | a column name repeated in the header (the last is used) |
+| `M155` | note | a data source renamed: a column has its name |
 | `M156` | note | an option has no effect here |
-| `M157` | warning | `--set` replaces a data column of the same name in every row |
-| `M158` | note | data columns renamed to names usable in `{{ }}`: `Product Name` → `product_name` |
-| `M159` | warning | two data columns would get the same usable name; the first keeps it |
+| `M157` | warning | `--set` replaces the data column of its name |
+| `M158` | note | data columns renamed for `{{ }}`: `Product Name` → `product_name` |
+| `M159` | warning | two data columns get the same name; the first keeps it |
 | `M160` | note | Excel formula cells without a saved value print empty |
 | `M161` | warning | no icon with that `:name:` (printed as written) |
 | `M201` | warning | date pattern looks like Moment.js |
-| `M202` | warning | a value is not a number, or a date moved out of the calendar (printed as it is) |
-| `M203` | note | this machine's locale, from its time zone, saved in config.toml (said once) |
-| `M204` | note | no locale for this machine: dates, numbers and money in English |
+| `M202` | warning | not a number, or a date out of the calendar (printed as is) |
+| `M203` | note | the machine's locale, from its time zone, saved (said once) |
+| `M204` | note | no machine locale: dates, numbers, money in English |
 | `M205` | warning | the document's `locale:` is unknown (the machine's is used) |
 | `M310` | error | templates cannot read files |
 | `M311` | error | unsafe template operation |

@@ -242,18 +242,19 @@ from this list.
 | `Q101` | warning | QR module too small to scan reliably | N6, R5-05 |
 | `Q102` | warning | QR error correction L reads with difficulty | N6 |
 | `Q103` | warning | QR wider than the paper |  |
-| `Q104` | warning | barcode wider than the paper |  |
+| `Q104` | warning | code wider than the paper |  |
 | `Q105` | note | barcode preview is approximate (no encoder for this type) |  |
 | `Q106` | warning | barcode type not supported by this printer | N6 |
 | `Q107` | warning | barcode type prints but phones struggle to read it | N6 |
 | `Q108` | warning | barcode module too thin to scan | N6 |
-| `Q109` | warning | invalid barcode content |  |
+| `Q109` | warning | content a code cannot hold, or none |  |
 | `Q110` | warning | barcode turned vertical to fit the paper |  |
 | `Q111` | warning | payment code not built: an attribute is missing or invalid (left out, the rest prints, exit 9) |  |
 | `Q112` | warning | contact code not built: the network or its value is wrong (left out, the rest prints, exit 9) |  |
 | `Q113` | note | native QR with fixed modules: this QR printed as an image |  |
 | `Q114` | note | a code in an inverted box keeps black on white, in a white margin (scanners need it) |  |
 | `Q115` | warning | a code in an inverted box without its whole white margin, or white on black |  |
+| `Q116` | warning | EAN/UPC check digit wrong: printed right |  |
 
 ### Images
 
@@ -270,6 +271,8 @@ from this list.
 | `I109` | note | what an image looks like (drawing or photo) and how it was printed; the other look is one class away |  |
 | `I110` | note | a turned image prints smaller: its corners need room on the paper |  |
 | `I111` | warning | crop= outside the image: cut to the image, or printed uncropped |  |
+| `I112` | warning | image longer than a metre of paper |  |
+| `I113` | warning | image with no ink: it prints blank paper |  |
 
 ### Drawing
 

@@ -283,6 +283,40 @@ def _real(folder):
     return Path(folder).expanduser().resolve()
 
 
+IMAGE_LONG_MM = 1000  # an image that prints longer than this is said (I112): a metre of paper is rarely meant
+
+
+def _image_name(src: str, phrase: bool = True) -> str:
+    """How a message names an image: its file name (logo.png; phrase: image 'logo.png'), or 'the image' (data:, or
+    a name over 40 characters)."""
+    from pathlib import PurePosixPath
+
+    name = PurePosixPath(src).name if not src.startswith("data:") else ""
+    if not name or len(name) > 40:
+        return "the image"
+    return f"image '{name}'" if phrase else name
+
+
+def _encodes(draw, *args) -> bool:
+    """Whether a code's drawing function encodes these arguments (too much content raises)."""
+    try:
+        draw(*args)
+    except Exception:  # noqa: BLE001 - each library's own error for too much content
+        return False
+    return True
+
+
+def _qr_fits(text: str, ecc: str) -> bool:
+    """Whether a QR at this error correction holds `text` (segno raises when no version does)."""
+    import segno
+
+    try:
+        segno.make(text, error=ecc.lower(), micro=False)
+    except Exception:  # noqa: BLE001 - DataOverflowError
+        return False
+    return True
+
+
 def _remember(key, value) -> None:
     if len(_IMAGES) >= _IMAGES_MAX:
         _IMAGES.pop(next(iter(_IMAGES)))
@@ -3022,6 +3056,9 @@ class Layout:
         code (profile.FixedQR) is drawn as it prints; a size it cannot give or more data than it prints: an image."""
         kv = f.attrs.kv
         data = f.content if resolved else self.text(f.content.strip("\n"))
+        if not data.strip():
+            self.n.add("Q109", "empty QR code: nothing printed", f.line, "write its content between the fences")
+            return []
         ecc = kv.get("ecc", self.p.get("qr.default_ecc", "M")).upper()
         mod = int(kv.get("module", self.p.get("qr.default_module", 4)))
         align = self.object_align(f.attrs)
@@ -3037,13 +3074,11 @@ class Layout:
         try:  # a fixed-module printer's code is sized by its versions; any other by its matrix
             versions = imaging.qr_versions(data, ecc) if fixed else None
             m = None if fixed else imaging.qr_matrix(data, ecc, 0)
-        except Exception as e:  # noqa: BLE001 - segno: DataOverflowError and friends
-            self.n.add(
-                "Q109",
-                f"QR cannot hold {len(data)} characters at ECC {ecc}: {type(e).__name__}",
-                f.line,
-                "less data or ecc=L",
-            )
+        except Exception:  # noqa: BLE001 - segno: DataOverflowError and friends
+            from . import codes
+
+            low = "" if ecc == "L" else f"ecc=L holds about {codes.holds(lambda t: _qr_fits(t, 'L'), data)}"
+            self.too_much("QR", data, lambda t, e=ecc: _qr_fits(t, e), f.line, f"ecc={ecc}", low)
             return []
         target = self.object_width(kv.get("width"), f.line)
         if fixed:
@@ -3088,6 +3123,33 @@ class Layout:
         if self.dark:
             return [self.code_tile(imaging.qr_image(data, mod, ecc), "qr", align, f.line, mod, 4)]
         return [BitmapRow(imaging.place(imaging.qr_image(data, mod, ecc, border=2), self.W, align), f.line, "qr")]
+
+    def too_much(self, name: str, data: str, fits, line: int, given: str = "", more: str = "") -> None:
+        """Q109 for content a code cannot hold, in bobina's words: how many characters like these it holds (`fits`:
+        whether a text encodes), how many were given, and what to do (`more`: another setting that holds more)."""
+        from . import codes
+
+        setting = f" ({given})" if given else ""
+        if fits(data):  # it holds this content: something else failed (a setting the code cannot take)
+            self.n.add("Q109", f"a {name}{setting} could not be drawn with these settings: not printed", line,
+                       "check module=, columns= and ratio=")  # fmt: skip
+            return
+        n = codes.holds(fits, data)
+        what = ", ".join(x for x in (f"cut about {len(data) - n}", more, "or split it in two codes") if x)
+        self.n.add("Q109", f"a {name}{setting} holds about {n} characters like these; this has {len(data)}", line, what)
+
+    def whole(self, attrs, key: str, default: int, lo: int, line: int) -> int:
+        """A whole-number attribute of a code (columns=, ratio=): `default` when absent, or not a whole number of at
+        least `lo` (M101 says so)."""
+        given = attrs.kv.get(key)
+        try:
+            n = int(str(given).strip()) if given is not None else default
+            if n < lo:
+                raise ValueError
+        except ValueError:
+            self.n.add("M101", not_a_value(key, given, f"{default}, the default"), line, f"a whole number from {lo}")
+            n = default
+        return n
 
     def turned_rects(self, keep, size: tuple[int, int], ang: float, line: int) -> tuple:
         """Code tiles (BitmapRow.keep) turned with their block; at a slant they are lost: inside an inverted box the
@@ -3182,7 +3244,15 @@ class Layout:
             )
             return []
         kind = codes.TYPES[kind][1] or kind.replace("-", "")
-        data = "".join(ch for ch in data if 32 <= ord(ch) < 127)
+        if not data:
+            self.n.add("Q109", f"empty {kind} barcode: nothing printed", f.line, "write its content between the fences")
+            return []
+        kept = "".join(ch for ch in data if 32 <= ord(ch) < 127)
+        if kept and kept != data:  # a barcode holds printable ASCII only: what else was written is said, not dropped
+            left = "".join(dict.fromkeys(ch for ch in data if not 32 <= ord(ch) < 127))
+            self.n.add("Q109", f"{kind} holds printable ASCII only: {left[:8]!r} left out of "
+                       f"'{codes.shown(kept)}'", f.line, "a QR code holds any text")  # fmt: skip
+        data = kept
         if not data or len(data) > 250:
             self.n.add(
                 "Q109",
@@ -3206,6 +3276,20 @@ class Layout:
         align = self.object_align(f.attrs)
         orientation = f.attrs.kv.get("orientation", "auto")
         target = self.object_width(f.attrs.kv.get("width"), f.line)
+        try:
+            written, (data, right) = data, codes.checked(kind, data)
+        except codes.ContentError as e:
+            self.n.add("Q109", str(e), f.line, e.hint)
+            return []
+        if kind == "code39" and data != written:  # the printer's Code 39 has capitals only (the preview drew them)
+            self.n.add("Q109", f"code39 holds capitals only: printed '{codes.shown(data)}'", f.line,
+                       "write it in capitals, or code128 for lower case")  # fmt: skip
+        if kind == "itf" and data != written:  # the printer rejects an odd count; the preview padded it
+            self.n.add("Q109", f"itf takes an even number of digits: printed '{codes.shown(data)}'", f.line,
+                       "write the 0 in front yourself, or add a digit")  # fmt: skip
+        if right:  # printed with the right digit (the firmware would put its own): the code is what the preview shows
+            self.n.add("Q116", f"{kind} {written}: check digit is {right}, not {written[-1]}: printed {data}", f.line,
+                       f"correct the last digit, or write the first {len(data) - 1} and bobina adds it")  # fmt: skip
         pattern = None
         try:
             pattern, _ = codes.bars(kind, data, self.p.code39_wide())  # the firmware's GS k width
@@ -3213,10 +3297,10 @@ class Layout:
             if "no preview encoder" in str(e):
                 self.n.add("Q105", f"{kind}: preview shows a placeholder", f.line)
             else:
-                self.n.add("Q109", f"{kind} '{data}': {e}", f.line)
+                self.n.add("Q109", f"{kind} cannot hold '{codes.shown(data)}'", f.line, "code128 holds any ASCII text")
                 return []
-        except Exception as e:  # noqa: BLE001 - python-barcode raises various errors for bad input
-            self.n.add("Q109", f"{kind} '{data}': {e}", f.line)
+        except Exception:  # noqa: BLE001 - python-barcode raises various errors for bad input: never its words
+            self.n.add("Q109", f"{kind} cannot hold '{codes.shown(data)}'", f.line, "code128 holds any ASCII text")
             return []
         units = len(pattern) if pattern else 0
         if units and target and orientation != "vertical":
@@ -3325,18 +3409,22 @@ class Layout:
     def matrix_code(self, f: Fence, kind: str) -> list:
         """2D codes the printer cannot draw natively: always raster (R5: module >= 4 for square codes)."""
         data = self.text(f.content.strip("\n"))
+        name = {"datamatrix": "Data Matrix", "pdf417": "PDF417"}[kind]
+        if not data.strip():
+            self.n.add("Q109", f"empty {name}: nothing printed", f.line, "write its content between the fences")
+            return []
         default = 4 if kind == "datamatrix" else 2
         mod = int(f.attrs.kv.get("module", default))
         if kind == "datamatrix" and mod < int(self.p.get("qr.min_module_raster", 4)):
             self.n.add("Q101", f"datamatrix module {mod} in raster", f.line, "use module=4")
         align = self.object_align(f.attrs)
         target = self.object_width(f.attrs.kv.get("width"), f.line)
+        ratio, cols = (self.whole(f.attrs, k, n, lo, f.line) for k, n, lo in (("ratio", 3, 2), ("columns", 4, 1)))
 
         def draw(m):  # in an inverted box without a margin of its own: code_tile gives it one
             if kind == "datamatrix":
                 return imaging.datamatrix_image(data, m, 0 if self.dark else 2)
-            return imaging.pdf417_image(data, m, int(f.attrs.kv.get("ratio", 3)), int(f.attrs.kv.get("columns", 4)),
-                                        0 if self.dark else 4)  # fmt: skip
+            return imaging.pdf417_image(data, m, ratio, cols, 0 if self.dark else 4)
 
         side = 4  # modules of white beside it in an inverted box (code_tile)
         try:
@@ -3373,17 +3461,28 @@ class Layout:
             if mod < asked:
                 self.n.add("Q104", f"{kind}: module {asked} made {mod} so that its white margin fits the inverted box",
                            f.line, "a wider box, a smaller width= or less data")  # fmt: skip
-        except Exception as e:  # noqa: BLE001
-            self.n.add("Q109", f"{kind}: {e}", f.line)
+        except Exception:  # noqa: BLE001 - too much content (each library words it its own way)
+            if kind == "datamatrix":
+                self.too_much(name, data, lambda t: _encodes(imaging.datamatrix_image, t, 1), f.line)
+            else:
+                self.too_much(name, data, lambda t: _encodes(imaging.pdf417_image, t, 1, ratio, cols), f.line,
+                              f"columns={cols}", "more columns= (wider)")  # fmt: skip
             return []
-        if im.width > self.W:
-            self.n.add(
-                "Q104",
-                f"{kind} {im.width} dots wide (paper {self.W})",
-                f.line,
-                "less data, smaller module or fewer columns",
-            )
-            im = im.crop((0, 0, self.W, im.height))
+        if im.width > self.W:  # a smaller module, down to 2; never cut: a cut code does not scan
+            wide, was = im.width, mod
+            padded = self.tall_max is not None and kind == "pdf417"  # its module already fits its turned column
+            while not padded and mod > 2 and im.width > self.W:
+                mod -= 1
+                im = draw(mod)
+            if im.width > self.W:
+                fewer = "fewer columns= (it grows longer), or less data" if kind == "pdf417" else "less data"
+                least = f", {im.width} at module {mod}" if mod < was else ""
+                self.n.add("Q104", f"{name} {wide} dots wide at module {was}{least} (room {self.W}): not printed, a "
+                           "cut code does not scan", f.line, fewer)  # fmt: skip
+                return []
+            weak = kind == "datamatrix" and mod < int(self.p.get("qr.min_module_raster", 4))
+            self.n.add("Q104", f"{name} {wide} dots wide at module {was} (room {self.W}): module {mod} to fit"
+                       + (": it may not scan" if weak else ""), f.line, f"less data keeps module {was}")  # fmt: skip
         if self.dark:
             return [self.code_tile(im, kind, align, f.line, mod, side)]
         return [BitmapRow(imaging.place(im, self.W, align), f.line, kind)]
@@ -3513,11 +3612,12 @@ class Layout:
                              resolved=True)  # fmt: skip
         return rows + self.caption_for(f.attrs, f.line, rows, auto=contact.caption(n, detail))
 
-    def image_width(self, width, line: int) -> int:
-        """width= of an image (object_width: full, half, third, 50%, 30mm, dots); the paper width when absent."""
+    def image_width(self, width, line: int) -> int | None:
+        """width= of an image (object_width: full, half, third, 50%, 30mm, dots), at most the paper's; None when
+        absent: a photo then prints at its own size (a pixel is a dot), at most the paper's width."""
         w = self.object_width(width, line)
         if w is None:
-            return self.W
+            return None
         if w > self.W:
             self.n.add("I102", f"image width {w} reduced to {self.W}", line)
             w = self.W
@@ -3532,7 +3632,8 @@ class Layout:
         return rows + self.caption_for(attrs, line, rows, alt=alt or "")
 
     def _image(self, src: str, attrs, line: int) -> list:
-        w = self.image_width(attrs.kv.get("width"), line)
+        asked = self.image_width(attrs.kv.get("width"), line)
+        w = asked or self.W  # until the image is open: then its own size, without width=
         try:
             page = int(attrs.kv.get("page", 1))
         except ValueError:
@@ -3541,12 +3642,12 @@ class Layout:
         extra = (w, page, self.W, self.net, self.image_dirs, repr(self.img), settings)  # --sandbox: its own entry
         key = _image_key(src, self.doc.base_dir, attrs, extra)
         if key is not None and key in _IMAGES:  # a batch of 1000 labels with the same logo decodes it once
-            host, row_im, notes = _IMAGES[key]
+            host, row_im, notes, marks = _IMAGES[key]
             if host:
                 self.n.add("I104", f"fetched {host}", line, "that server can see when you print")
             for code, msg, hint in notes:
                 self.n.add(code, msg, line, hint)
-            return [BitmapRow(row_im, line, "image")]
+            return [BitmapRow(row_im, line, "image", untested=marks)]
         mark = len(self.n)  # the notes of this image, said again when its cached dots are reused
         ang = self.angle(attrs, line, image=True) % 360
         cos, sin = _turn(ang)
@@ -3588,6 +3689,8 @@ class Layout:
         if attrs.has("invert"):  # black and white swapped, before the turn (its corners stay paper) and the mask
             im = ImageOps.invert(im)
         across = im.width * cos + im.height * sin  # how wide the turned image is: what is fitted to the paper
+        if asked is None and not vector:  # never enlarged unasked: a 1-pixel image is a dot, not a black square
+            w = max(1, min(w, round(across)))
         if ang % 90:
             right = im.width if cos >= sin else im.height  # the nearest right angle would fit this side
             kept = right / max(1.0, across)
@@ -3605,14 +3708,35 @@ class Layout:
         )
         gamma = float(attrs.kv.get("gamma", self.img.get("gamma", default_gamma)))
         align = self.object_align(attrs)
-        bw = imaging.photo(im, max(8, w), gamma, kind, level=level, flat=True)
+        bw = imaging.photo(im, w if asked is None else max(8, w), gamma, kind, level=level, flat=True)
         if shape:  # at the printed size: a clean edge, paper outside
             bw = imaging.masked(bw, shape, self.mask_radius(attrs, bw.size, line) if shape == "rounded" else 0)
+        self.image_said(bw, src, asked, line)
         placed = imaging.place(bw, self.W, align)
         notes = tuple((n.code, n.message, n.suggestion) for n in list(self.n)[mark:] if n.code != "I104")
+        marks = ("drawing-grey",) if isinstance(level, tuple) else ()
         if key is not None:
-            _remember(key, (host, placed, notes))
-        return [BitmapRow(placed, line, "image")]
+            _remember(key, (host, placed, notes, marks))
+        return [BitmapRow(placed, line, "image", untested=marks)]
+
+    def image_said(self, bw: Image.Image, src: str, asked, line: int) -> None:
+        """What would surprise on paper, from the dots about to print: no ink at all (I113), a line a dot thin
+        (B101), longer than a metre (I112)."""
+        name, per = _image_name(src), self.p.dpi / 25.4
+        if ImageOps.invert(bw.convert("L")).getbbox() is None:
+            self.n.add("I113", f"{name} has no ink: it prints {bw.height / per:.0f} mm of blank paper", line,
+                       "the file is blank, or white on a transparent background (paper is white): save its drawing in "
+                       "a dark colour")  # fmt: skip
+        elif min(bw.size) < 2:
+            grows = bw.width < 2 or (asked is None and bw.width < self.W)
+            self.n.add("B101", f"{name} prints {bw.width}x{bw.height} dots: a line 1 dot thin prints broken",
+                       line, "width= enlarges it (a pixel prints as a dot)" if grows else
+                       "a taller image, or a divider (---) for a line")  # fmt: skip
+        mm = bw.height / per
+        if mm > IMAGE_LONG_MM:
+            long = f"{mm / 1000:.0f} m" if mm >= 10_000 else f"{mm / 1000:.1f} m"
+            self.n.add("I112", f"{name} prints {long} long ({bw.height} dots)", line,
+                       "a smaller width=, or crop= (crop=0,0,100%,10% keeps the top tenth)")  # fmt: skip
 
     def crop_spec(self, attrs, line: int):
         """crop=x,y,w,h parsed (imaging.parse_crop), or None: absent, or not four numbers (M101)."""
@@ -3712,11 +3836,12 @@ class Layout:
         )
         return False, False
 
-    def treatment(self, im, attrs, vector: bool, line: int, src: str) -> tuple[str, int | None]:
+    def treatment(self, im, attrs, vector: bool, line: int, src: str) -> tuple[str, int | tuple[int, int] | None]:
         """(dither kind, threshold level; None: the level between ink and paper, from the image). Written wins:
         threshold=N%, .threshold (level from the image), .dither (always a photo dither), dither=KIND; then the
         document's image: dither; vectors are line art; otherwise bobina looks (imaging.line_art): a logo prints
-        sharp, a photo is dithered. dither=threshold written anywhere keeps its fixed cut at 128."""
+        sharp (in two inks: a pair of levels, imaging.ink_levels), a photo is dithered. dither=threshold written
+        anywhere keeps its fixed cut at 128."""
         default = imaging.DITHERS.get(str(self.img.get("dither", self.p.get("image.dither", "fs"))), "fs")
         given = attrs.kv.get("threshold")
         if given is not None:
@@ -3752,11 +3877,13 @@ class Layout:
             return "threshold", 128  # rendered at the paper width: crisp edges already
         if "dither" in self.img or default == "threshold":  # the document or the profile chose for every image
             return default, 128 if default == "threshold" else None
-        from pathlib import PurePosixPath
-
-        name = PurePosixPath(src).name if not src.startswith("data:") else "the image"
-        name = name if len(name) <= 40 else "the image"
+        name = _image_name(src, phrase=False)
         if imaging.line_art(im):  # what bobina saw, what it did, and how to get the other look
+            inks = imaging.ink_levels(im)
+            if inks:  # one cut would merge the light ink into the dark one (text on it vanishes) or into the paper
+                self.n.add("I109", f"{name} looks like a drawing in two inks: the dark one printed black, the light "
+                           "one grey", line, "{.dither} to dither it; {threshold=60%} for black and white")  # fmt: skip
+                return "threshold", inks
             self.n.add("I109", f"{name} looks like a drawing: printed in black and white", line,
                        "{.dither} to dither it; {threshold=60%} moves the cut")  # fmt: skip
             return "threshold", None

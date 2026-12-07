@@ -30,6 +30,74 @@ TYPES = {
 }
 HRI = {"none": 0, "above": 1, "below": 2, "both": 3}
 
+CHECKED = {"ean13": "789123456789", "ean8": "1234567", "upca": "01234567890"}  # digits before the check digit
+DIGITS = frozenset("0123456789")
+CODE39 = frozenset("0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ -.$/+%")
+CODABAR = frozenset("0123456789-$:/.+")
+
+
+class ContentError(ValueError):
+    """Content a barcode type cannot hold, in bobina's words; `hint` says what to write instead."""
+
+    def __init__(self, message: str, hint: str):
+        super().__init__(message)
+        self.hint = hint
+
+
+def shown(data: str, n: int = 24) -> str:
+    """Content as a message quotes it: its first `n` characters, then …."""
+    return data if len(data) <= n else data[: n - 1] + "…"
+
+
+def check_digit(digits: str) -> str:
+    """GS1's mod-10 check digit (EAN-13, EAN-8, UPC-A): weights 3 and 1 from the right."""
+    return str(-sum(int(d) * (3 if i % 2 == 0 else 1) for i, d in enumerate(reversed(digits))) % 10)
+
+
+def checked(kind: str, data: str) -> tuple[str, str | None]:
+    """(the content to print, the right check digit when the one written is wrong: then the content carries the
+    right one, so the printer and the preview print the same code). Raises ContentError for content the type cannot
+    hold, before an encoder words it its own way."""
+    if kind in CHECKED or kind == "itf":
+        bad = next((c for c in data if c not in DIGITS), None)
+        if bad is not None:
+            hint = "code128 holds letters" if kind == "itf" else f"its digits, as {CHECKED[kind]}"
+            raise ContentError(f"{kind} takes digits only: '{shown(data)}' has '{bad}'", hint)
+    example = CHECKED.get(kind)
+    if example:
+        n = len(example)
+        if len(data) not in (n, n + 1):
+            said = f"{kind} takes {n} digits ({n + 1} with its check digit): '{shown(data)}' has {len(data)}"
+            raise ContentError(said, f"the {n} digits of the code, as {example}: bobina adds the check digit")
+        right = check_digit(data[:n])
+        if len(data) == n + 1 and data[-1] != right:
+            return data[:n] + right, right
+    elif kind == "itf" and len(data) % 2:  # digits go in pairs: a 0 in front, as the preview's encoder draws it
+        return "0" + data, None
+    elif kind == "code39":
+        bad = next((c for c in data if c.upper() not in CODE39), None)
+        if bad is not None:
+            raise ContentError(f"code39 cannot hold '{bad}': it takes A-Z, 0-9, space and - . $ / + %",
+                               "code128 holds any ASCII text")  # fmt: skip
+        return data.upper(), None
+    elif kind == "codabar":
+        inner = data[1:-1] if len(data) > 1 and data[0] in "ABCD" and data[-1] in "ABCD" else data
+        bad = next((c for c in inner if c not in CODABAR), None)
+        if bad is not None:
+            raise ContentError(f"codabar cannot hold '{bad}': it takes digits and - $ : / . + (A-D only at both "
+                               "ends)", "as A40156B; code128 holds any ASCII text")  # fmt: skip
+    return data, None
+
+
+def holds(fits, data: str) -> int:
+    """How many of the first characters of `data` a code holds: the longest start for which fits(text) is true
+    (fits(data) is not). Counted on this content: digits pack tighter than letters."""
+    lo, hi = 0, len(data)
+    while hi - lo > 1:
+        mid = (lo + hi) // 2
+        lo, hi = (mid, hi) if fits(data[:mid]) else (lo, mid)
+    return lo
+
 
 def native(kind: str, data: str, module: int, height: int, text: str) -> bytes:
     system, _ = TYPES[kind]

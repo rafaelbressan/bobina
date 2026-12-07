@@ -107,6 +107,12 @@ FEATURES = {
         "legend, an area chart with a title and negative values, and a sparkline in a column, printed as the "
         "preview: 2-dot lines clean, the dotted grey of meta and area even, turned Y labels legible",
     },
+    "drawing-grey": {
+        "title": "a drawing in two inks: the lighter ink printed grey (the chessboard of grey text) under the dark one",
+        "where": "images bobina reads as a drawing with a light fill and a dark ink (I109 says so)",
+        "tested_on_paper": False,
+        "evidence": "",
+    },
     "zebra": {
         "title": "the light grey dots behind table text (style=zebra, .shade on a cell or row)",
         "where": "tables with style=zebra or .shade (the pattern: SHADE_DOT and SHADE_STEP in imaging.py)",

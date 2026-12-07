@@ -92,12 +92,17 @@ FIX = {
     "Q101": "Use a bigger module: ```qr {module=4}``` (3 is the native minimum, 4 in raster).",
     "Q102": "Use error correction M or higher: ```qr {ecc=M}```.",
     "Q103": "Shorten the content or use a smaller module so the QR fits the paper.",
-    "Q104": "Shorten the data or use a thinner module; long codes may be turned vertical to fit.",
+    "Q104": "Shorten the data or use a thinner module; long codes may be turned vertical to fit. A Data Matrix or "
+    "PDF417 gets a smaller module, down to 2; wider still it is left out (a cut code does not scan): less data, or "
+    "fewer columns= for a PDF417.",
     "Q105": "Nothing to fix: the printer draws the real barcode; only the preview is approximate.",
     "Q106": "Use another type (code128 works on most printers); bobina draws unsupported types as an image.",
     "Q107": "For phones, prefer code128 or a QR code.",
     "Q108": "Use a module of at least 2 dots.",
-    "Q109": "Check the content against the type: digits only for EAN/UPC, the right length and check digit.",
+    "Q109": "The message says what the type takes, or how much the code holds and how much was given: cut the "
+    "content, write what the type takes (digits only for EAN/UPC), or use a QR code. An empty code prints nothing.",
+    "Q116": "Correct the last digit, or write the code without it (12 digits for EAN-13, 7 for EAN-8, 11 for UPC-A): "
+    "bobina adds the check digit. A code printed with a different digit than the label says is a different product.",
     "Q110": "Nothing to fix; to keep it horizontal, shorten the data or use a thinner module.",
     "Q111": (
         "The message names the attribute and gives a working example; bobina help pay lists every scheme. The rest "
@@ -171,6 +176,9 @@ FIX = {
     "I110": "Nothing to fix if it looks right; a right angle (90, 180, 270) keeps more of its size.",
     "I111": "crop=x,y,width,height counts from the top-left corner, in pixels of the file (as an image viewer shows"
     " them) or percentages; keep x + width and y + height within the image's size the message gives.",
+    "I112": "Set a smaller width= (without width= an image prints at its own size), or crop= the part you need.",
+    "I113": "Check the file: all white or transparent prints nothing. A white drawing on a transparent background "
+    "prints on white paper: save it in a dark colour.",
     # E errors
     "E101": "Read the hint in the message and bobina COMMAND --help.",
     "E102": "Give this command one document.",
