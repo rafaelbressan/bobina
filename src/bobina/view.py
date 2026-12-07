@@ -304,13 +304,33 @@ def _columns_view(cv, profile):
     used = max([0, *(x + w for _, x, w in out)])
     if not cv.turned or used <= TURNED_MOST:
         return out, used
-    f, cw, scaled, end = TURNED_MOST / used, profile.cell[0], [], 0
-    for _, x, w in out:
-        at = min(TURNED_MOST - 1, max(end + (x > 0), int(x * f)))  # a gap stays at least one letter
-        size = max(1, min(TURNED_MOST - at, int((x + w) * f) - at))
-        scaled.append((replace(profile, width_dots=size * cw), at, size))
-        end = at + size
-    return scaled, TURNED_MOST
+    f, end, gaps, sizes, least = TURNED_MOST / used, 0, [], [], []
+    for c, (_, x, w) in zip(cv.columns, out, strict=True):
+        gaps.append(max(int(x > end), int((x - end) * f)))  # a gap stays at least one letter
+        least.append(min(w, _longest_word(c.rows), TURNED_MOST // len(out)))  # a word stays whole where it can
+        sizes.append(max(1, int(w * f), least[-1]))
+        end = x + w
+    while sum(gaps) + sum(sizes) > TURNED_MOST and max(sizes) > 1:  # the widest gives a letter back, its words
+        k = max(range(len(sizes)), key=lambda k: (sizes[k] > least[k], sizes[k]))  # whole first
+        sizes[k] -= 1
+    scaled, at = [], 0
+    for g, size in zip(gaps, sizes, strict=True):
+        scaled.append((replace(profile, width_dots=size * profile.cell[0]), at + g, size))
+        at += g + size
+    return scaled, max(TURNED_MOST, at)
+
+
+def _longest_word(rows: list) -> int:
+    """The columns of the longest word in a column's lines of text."""
+    texts = [r for r in rows if isinstance(r, TextRow)]
+    texts += [tr for r in rows if isinstance(r, BitmapRow) and r.kind != "table" for tr in r.text_rows or ()]
+    most = 1
+    for tr in texts:
+        run = 0
+        for c in tr.cells:
+            run = 0 if c.ch == " " else run + (2 if c.wide else 1) * tr.scale_of(c)[0]
+            most = max(most, run)
+    return most
 
 
 def _scaled_rows(rows: list, cols: int, profile) -> list:

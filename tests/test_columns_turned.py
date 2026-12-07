@@ -289,7 +289,7 @@ def test_the_view_shows_the_label_standing_under_a_mark_as_a_turned_table_does()
 
 
 def test_a_long_label_is_shown_in_80_columns_its_text_wrapped_where_it_does_not_fit():
-    res = build("Before.\n\n" + cols("**ARROZ INTEGRAL TIPO 1**\n5 kg", "R$ 28,90 " + "x" * 50,
+    res = build("Before.\n\n" + cols("**ARROZ INTEGRAL TIPO 1**\n5 kg", "R$ 28,90 " + "xxxx " * 10,
                                         opts="length=300mm", each=("width=60%",)) + "\nAfter.\n")  # fmt: skip
     lines = view.lines(res.rows, res.profile)
     assert view.width(res.rows, res.profile) == view.TURNED_MOST == 80  # 300 mm is 200 letters along the label
@@ -298,7 +298,13 @@ def test_a_long_label_is_shown_in_80_columns_its_text_wrapped_where_it_does_not_
     assert "ARROZ INTEGRAL TIPO 1" in shown and "5 kg" in shown and "R$ 28,90" in shown
     ln = next(ln for ln in lines if "ARROZ" in ln)
     assert ln.index("ARROZ") == 0 and ln.index("R$") == 48  # where it is along the label, scaled: 60% of 80
-    assert sum("x" in ln for ln in lines) == 2  # a line longer than its column wraps in it
+    assert sum("x" in ln for ln in lines) == 2  # a line longer than its column wraps in it, between words
+
+
+def test_a_long_label_keeps_words_whole_where_it_can():
+    res = build(cols("a fairly long line of words " * 6, "right", opts="length=auto"))
+    lines = view.lines(res.rows, res.profile)
+    assert view.width(res.rows, res.profile) == 80 and any("right" in ln for ln in lines)
 
 
 def test_a_long_label_with_a_code_is_shown_in_80_columns():
