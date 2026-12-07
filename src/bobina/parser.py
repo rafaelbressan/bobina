@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import contextvars
 import re
+import unicodedata
 from dataclasses import replace
 from urllib.parse import unquote
 
@@ -837,7 +838,9 @@ def parse(
     """values: the render's values (Rendered.values): those rendered as Markdown that are not the author's own are
     spliced in after the document is parsed, so they never meet its source (_Splice). literal_asterisks: four or
     more asterisks in a row print as written (_star_run_rule). authored: the lines of the author's Markdown
-    (Rendered.authored), where no raw block may open (M121)."""
+    (Rendered.authored), where no raw block may open (M121). The text is read in NFC: a combining accent joins
+    its letter (é is one column, not e and a dotted circle)."""
+    text = unicodedata.normalize("NFC", text)
     token = _SPLICE.set(_Splice(values, nudges, line_offset, re.split(r"\r\n?|\n", text), authored))
     stars = _LITERAL_STARS.set(literal_asterisks)
     try:
@@ -1354,9 +1357,14 @@ def _cell_attrs(inline, raw: str | None, want) -> Attrs | None:
 
 CELL_CLASSES = frozenset({"bold", "italic", "underline", "strike", "invert", "shade", "left", "center", "right"})
 ROW_CLASSES = CELL_CLASSES - {"strike"}  # what a row's {…} takes, after its closing pipe
-CELL_KEYS = frozenset({*COLUMN_KEYS, "span"})  # keys a cell's {…} is read for (said where they do nothing)
-CELL_TAKES = "a cell takes .bold .italic .underline .strike .invert .shade .left .center .right, and span= in the body"
-ROW_HINT = "a row takes .bold .italic .underline .invert .shade .left .center .right: | TOTAL | 61,00 | {.invert .bold}"
+CELL_KEYS = frozenset({*COLUMN_KEYS, "span", "size"})  # keys a cell's {…} is read for (said where they do nothing)
+CELL_TAKES = (
+    "a cell takes .bold .italic .underline .strike .invert .shade .left .center .right, and span= and size= in the body"
+)
+ROW_HINT = (
+    "a row takes .bold .italic .underline .invert .shade .left .center .right and size=: | TOTAL | 61,00 | {.bold "
+    "size=2x}"
+)
 
 
 def _idle_names(a: Attrs, used: tuple[str, ...], classes: frozenset = CELL_CLASSES) -> list[str]:
@@ -1390,7 +1398,7 @@ def _title_settings(cell, raw: str | None, ln: int, nudges: Nudges) -> tuple[Att
 
 
 def _body_settings(cell, raw: str | None, at: int, nudges: Nudges) -> Attrs:
-    """A body cell's own classes and span=, taken out of its text; width=, prefix=, suffix= there are said
+    """A body cell's own classes, span= and size=, taken out of its text; width=, prefix=, suffix= there are said
     (M101). An empty {} or an id alone stays text."""
     inline = cell.children[0] if cell.children else None
     a = _cell_attrs(inline, raw, _meant)
@@ -1405,17 +1413,19 @@ def _body_settings(cell, raw: str | None, at: int, nudges: Nudges) -> Attrs:
     if idle:
         nudges.add("M101", f"{', '.join(idle)} at the end of a table cell {'does' if len(idle) == 1 else 'do'} "
                    "nothing", at, CELL_TAKES)  # fmt: skip
-    return Attrs(a.classes & CELL_CLASSES, {k: v for k, v in a.kv.items() if k == "span"})
+    return Attrs(a.classes & CELL_CLASSES, {k: v for k, v in a.kv.items() if k in ("span", "size")})
 
 
-def _row_style(a: Attrs, at: int, nudges: Nudges) -> Attrs:
-    """A row's {…} (after its closing pipe): its classes; every key, and what a row does not take, said (M101)."""
+def _row_style(a: Attrs, at: int, nudges: Nudges, title: bool = False) -> Attrs:
+    """A row's {…} (after its closing pipe): its classes and size=; every other key, and what a row does not take,
+    said (M101). title: the title row's, which takes no size=."""
     check_attrs(a, at, nudges, extra=CELL_KEYS, classes=CELL_CLASSES)
-    idle = _idle_names(a, (), ROW_CLASSES)
+    keys = () if title else ("size",)
+    idle = _idle_names(a, keys, ROW_CLASSES)
     if idle:
-        nudges.add("M101", f"{', '.join(idle)} after a table row {'does' if len(idle) == 1 else 'do'} nothing", at,
-                   ROW_HINT)  # fmt: skip
-    return Attrs(a.classes & ROW_CLASSES)
+        nudges.add("M101", f"{', '.join(idle)} after a {'title row' if title else 'table row'} "
+                   f"{'does' if len(idle) == 1 else 'do'} nothing", at, ROW_HINT)  # fmt: skip
+    return Attrs(a.classes & ROW_CLASSES, {k: v for k, v in a.kv.items() if k in keys})
 
 
 TITLE_ROW_NOTE = "a {…} after the title row makes GitHub and Obsidian show the table as text"
@@ -1441,7 +1451,7 @@ def _table(n, ln, nudges: Nudges, src: list[str]) -> Table:
             tail, taken = (None, 0) if section.type == "thead" else _row_tail(raws, source, len(tb.header))
             row = _row_style(tail, at, nudges) if tail is not None else Attrs()
             if section.type == "thead" and tr.map and tr.map[0] in titles:
-                row = _row_style(titles[tr.map[0]], at, nudges)
+                row = _row_style(titles[tr.map[0]], at, nudges, title=True)
                 nudges.add("M104", TITLE_ROW_NOTE, at, TITLE_ROW_HINT)
             for k, cell in enumerate(tr.children):
                 style = (cell.attrs or {}).get("style", "")

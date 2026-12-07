@@ -502,12 +502,13 @@ Nudges:
 | `L112` | note | turned label too tall: more labels, or a picture shrunk |
 | `L113` | note | `rotate=90` on columns: `orientation=vertical` meant? |
 | `L114` | warning | turned label: a block cut across its lines |
-| `I101` | warning | image not found, unreadable or in an unsupported format |
+| `L118` | warning | a number wider than its line: printed smaller, never cut |
+| `I101` | warning | image not found or unreadable |
 | `I102` | note | image downscaled to the paper width |
 | `I103` | warning | network image skipped (`--allow-net` if trusted) |
 | `I104` | note | image fetched from the network |
 | `I105` | warning | PDF/SVG support not installed |
-| `I106` | warning | network source refused (private address, redirect, type, size) |
+| `I106` | warning | network source refused |
 | `I107` | warning | a path with a space: write `![](<a b.png>)` |
 | `I108` | warning | image outside its folder and `image_dirs` (`--sandbox`, MCP) |
 | `I109` | note | an image read as a drawing (black and white) or a photo (dithered) |

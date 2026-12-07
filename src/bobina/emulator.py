@@ -29,6 +29,29 @@ def _cmap(name: str) -> frozenset[int]:
     return frozenset(TTFont(str(paths.fonts_dir() / name), lazy=True).getBestCmap())
 
 
+def script_font(ch: str) -> str:
+    """The downloaded font for ch's script that has it ('' when none is here): what the emulator draws a letter
+    with that the printer's own font has (Chinese, Japanese on a printer with them) and its bundled fonts lack.
+    Never downloads: a preview shows what is here."""
+    from . import scriptfonts
+
+    return _script_font(str(scriptfonts.fonts_dir()), ch)
+
+
+@cache
+def _script_font(folder: str, ch: str) -> str:
+    from . import rasterfont, scriptfonts
+
+    script = scriptfonts.script_of(ch)
+    if script in scriptfonts.NEUTRAL or script == "Latn":
+        return ""
+    for pack in scriptfonts.packs_for(script):
+        path = scriptfonts.installed(pack)
+        if path is not None and ord(ch) in (rasterfont.cmap(str(path)) or ()):
+            return str(path)
+    return ""
+
+
 class Emulator:
     def __init__(self, profile):
         self.p = profile
@@ -40,7 +63,7 @@ class Emulator:
         self.baseline = ink[3] if ink else self.ch  # dots from the top of a 1x cell to the foot of its letters
 
     def has_glyph(self, ch: str) -> bool:
-        return ord(ch) in _cmap(self.font_name) or any(ord(ch) in _cmap(f) for f in FALLBACKS)
+        return ord(ch) in _cmap(self.font_name) or any(ord(ch) in _cmap(f) for f in FALLBACKS) or bool(script_font(ch))
 
     def glyph(self, ch: str, wide: bool) -> Image.Image:
         """One cell (or two for wide) as mode 'L', black ink on white (cached per emulator)."""
@@ -64,12 +87,12 @@ class Emulator:
         if ord(ch) in _cmap(self.font_name):
             d.text((0, 0), ch, font=self.font, fill=0)
             return im.point(lambda v: 0 if v < 128 else 255)
-        for fb in FALLBACKS:
-            if ord(ch) in _cmap(fb):
-                f = _font(fb, self.ch - 4)
-                left, top, right, bottom = f.getbbox(ch)
-                d.text(((w - (right - left)) / 2 - left, (self.ch - (bottom - top)) / 2 - top), ch, font=f, fill=0)
-                return im.point(lambda v: 0 if v < 140 else 255)
+        found = [_font(fb, self.ch - 4) for fb in FALLBACKS if ord(ch) in _cmap(fb)]
+        script = script_font(ch)  # a letter the printer has in its own font (Chinese): the downloaded font draws it
+        for f in found or ([ImageFont.truetype(script, self.ch - 4)] if script else []):
+            left, top, right, bottom = f.getbbox(ch)
+            d.text(((w - (right - left)) / 2 - left, (self.ch - (bottom - top)) / 2 - top), ch, font=f, fill=0)
+            return im.point(lambda v: 0 if v < 140 else 255)
         d.rectangle((2, 3, w - 3, self.ch - 4), outline=0, width=1)  # .notdef box
         return im
 

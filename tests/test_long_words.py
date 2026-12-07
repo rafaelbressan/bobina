@@ -113,7 +113,7 @@ def test_not_soft_places(text, at):
 
 
 def test_a_decimal_is_not_a_preferred_break():
-    word = "12345678901234567890123.4567890123456789"
+    word = "x12345678901234567890123.4567890123456789"  # not a number (a letter in it): cut, not made smaller
     res = build(word + "\n")
     lines = ["".join(c.ch for c in r.cells) for r in res.rows if isinstance(r, TextRow)]
     assert lines == [word[:32], word[32:]]
@@ -132,7 +132,7 @@ def test_chinese_and_thai_fill_their_lines_as_before_without_a_cut():
     assert len(lines) == 2 and "".join(lines) == thai and not cuts(res)
     said: list = []  # Chinese (whatever font draws it): filled line by line between any two letters, not a cut
     t = rasterfont.Tok("中文没有空格" * 6, rasterfont.resolve("DejaVu Sans").path, 24)
-    out = rasterfont.layout_lines([t], 384, 0, split=lambda word, room: said.append(word))
+    out = rasterfont.layout_lines([t], 384, 0, split=lambda word, room, mid: said.append(word))
     assert "".join(x.text for ln in out for x in ln) == t.text and len(out) == 2 and not said
     assert all(sum(x.width() for x in ln) <= 384 for ln in out)
 
@@ -140,7 +140,7 @@ def test_chinese_and_thai_fill_their_lines_as_before_without_a_cut():
 def test_every_raster_line_fits_its_room():
     t = rasterfont.Tok(URL, rasterfont.resolve("Terminus").path, 16)
     said: list = []
-    lines = rasterfont.layout_lines([t], 384, 0, split=lambda word, room: said.append(room))
+    lines = rasterfont.layout_lines([t], 384, 0, split=lambda word, room, mid: said.append(room))
     assert all(sum(x.width() for x in ln) <= 384 for ln in lines) and "".join(x.text for ln in lines for x in ln) == URL
     assert said == [384]
 
@@ -171,5 +171,70 @@ def test_an_address_cut_in_a_table_cell_suggests_a_qr_code():
 
 
 def test_an_address_in_capitals_suggests_a_qr_code():
-    (n,) = cuts(build(f"{URL.upper().removeprefix('HTTPS://')} {{font=Terminus size=16px}}\n"))
+    (n,) = cuts(build(f"{URL.upper().removeprefix('HTTPS://')}1234567890 {{font=Terminus size=16px}}\n"))
     assert "```qr" in n.suggestion
+
+
+EMAIL = "bartholomew.fitzgerald@northwind-industries-holdings.example.com"
+
+
+@pytest.mark.parametrize(
+    "src",
+    [
+        "Maria Wiśniewska-Kowalczyk-Oberhauser-Wettstein-Dąbrowska\n",
+        "https://example.com/a/very/long/path/that/never/ends/in/one/line/at/all\n",
+        "https://example.com/a/very/long/path/that/never/ends/in/one/line {font=Terminus size=24px}\n",
+        f"- comum com {EMAIL}\n",
+    ],
+)
+def test_a_word_cut_only_next_to_a_sign_is_not_said(src):
+    """No letter was cut: the break fell after a hyphen, a slash, a dot or an @ (L101 only says mid-word cuts)."""
+    res = build(src)
+    assert not cuts(res)
+
+
+def test_a_struck_task_and_a_list_item_break_an_address_alike():
+    res = build(f"- [x] feita com {EMAIL}\n- comum com {EMAIL}\n")
+    lines = [ln.lstrip("☑• ").strip() for ln in view_lines(res)]
+    assert lines.count("bartholomew.fitzgerald@") == 2  # after the @, in both: never "northw|ind"
+    assert not cuts(res)
+
+
+@pytest.mark.parametrize(
+    ("text", "at", "mid"),
+    [
+        ("Wiśniewska-Kowalczyk", 11, False),
+        ("a/b", 2, False),
+        ("gov.br", 4, False),
+        ("northwind", 6, True),
+        ("1234567", 3, True),
+        ("19.90", 3, True),  # a number is cut wherever it is cut
+        ("1.234.567", 2, True),
+        ("abc", 0, False),
+    ],
+)
+def test_mid_word(text, at, mid):
+    assert rasterfont.mid_word(text, at) is mid
+
+
+def test_a_number_wider_than_the_line_prints_smaller_never_cut():
+    res = build("Total R$ 1.234.567,89 {size=3x}\n")
+    (n,) = [n for n in res.nudges if n.code == "L118"]
+    assert n.message == "number '1.234.567,89' is wider than its line: printed at 2x, never cut"
+    assert not cuts(res) and "1.234.567,89" in [ln.replace(" ", "") for ln in view_lines(res)]
+    res = build("1" * 40 + "\n")  # 40 digits: Terminus 16px holds 48 on the paper
+    assert [n.message for n in res.nudges if n.code == "L118"] == [
+        "number '111111111111111111111111' is wider than its line: printed at 16px, never cut"
+    ]
+    assert not cuts(res) and "1" * 40 in view_lines(res)
+
+
+def test_a_number_too_long_even_at_12px_is_cut_and_said():
+    res = build("1" * 70 + "\n")
+    assert len(cuts(res)) == 1 and "L118" not in [n.code for n in res.nudges]
+
+
+def test_a_number_in_a_raster_font_prints_a_tenth_smaller_at_a_time():
+    res = build("R$123.456.789.012,34 {font=Terminus size=48px}\n")
+    (n,) = [n for n in res.nudges if n.code == "L118"]
+    assert "printed at 38px" in n.message and not cuts(res)

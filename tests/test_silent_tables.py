@@ -313,8 +313,25 @@ def test_a_cut_column_keeps_its_shorter_data_words_whole():
     """natural [40, 10], data words [40, 4], 31 columns: the 40-letter word is cut, the 25-letter one in the same
     column stays whole (27 columns), and the header word of the other column gives way (4 columns)."""
     long, mid = "A" * 40, "B" * 25
-    res = build(f"| H | HEADERWORD |\n|---|---|\n| {long} | abcd |\n| {mid} | ab |\n", profile_name="mtp-ii-58")
+    res = build(f"| H | HEAD |\n|---|---|\n| {long} | abcd |\n| {mid} | ab |\n", profile_name="mtp-ii-58")
     assert mid in {w for line in lines(res) for w in line.split()}
+
+
+def test_a_column_is_never_narrower_than_its_titles_longest_word():
+    """The data word gives way, never the title's (Q/t/d): HEADERWORD keeps 10 columns, the 25-letter word is cut."""
+    long, mid = "A" * 40, "B" * 25
+    res = build(f"| H | HEADERWORD |\n|---|---|\n| {long} | abcd |\n| {mid} | ab |\n", profile_name="mtp-ii-58")
+    assert "HEADERWORD" in lines(res)[0].split()
+    ean = "7891234567890123456789012345678901234567890123456789"
+    res = build(f"| EAN | Qtd |\n|---|--:|\n| {ean} | 12 |\n", profile_name="mtp-ii-58")
+    assert lines(res)[0].split() == ["EAN", "Qtd"]
+    assert [n.code for n in res.nudges].count("L101") == 1  # the code is cut, said
+
+
+def test_titles_whose_words_cannot_stand_whole_turn_the_table():
+    head = "| " + " | ".join(f"Title{c}" for c in range(6)) + " |\n|" + "---|" * 6 + "\n"
+    res = build(head + "| " + " | ".join("x" for _ in range(6)) + " |\n", profile_name="mtp-ii-58")
+    assert "L106" in codes(res)  # 6 x 6 letters and 5 spaces: more than 32 columns standing
 
 
 def test_a_turned_trial_that_does_not_print_says_nothing():
@@ -405,7 +422,9 @@ def test_a_wide_character_on_a_line_narrower_than_it_is_not_said_to_be_split():
     from bobina.rows import Cell
 
     said = []
-    out = wrap_words(word_tokens([Cell("中", wide=True)]), 1, 0, lambda w, at: said.append(at))
+    out = wrap_words(word_tokens([Cell("中", wide=True)]), 1, 0, lambda w, at, mid: said.append(at))
     assert [[c.ch for c in line] for line in out] == [["中"]] and not said
-    out = wrap_words(word_tokens([Cell("中", wide=True), Cell("文", wide=True)]), 1, 0, lambda w, at: said.append(at))
+    out = wrap_words(
+        word_tokens([Cell("中", wide=True), Cell("文", wide=True)]), 1, 0, lambda w, at, mid: said.append(at)
+    )
     assert [[c.ch for c in line] for line in out] == [["中"], ["文"]] and said == [1]

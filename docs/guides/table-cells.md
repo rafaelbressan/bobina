@@ -10,13 +10,12 @@ reach goes in one `{…}`.
 |---|---|---|
 | the line right under the table | the whole table | `style=` `font=` `size=` `.compact` `orientation=`; `.bold .italic .underline`: every row, titles too |
 | the end of a title cell | its column, and that title cell | `width=` `prefix=` `suffix=`; the cell classes below |
-| the end of a body cell | that cell | the cell classes, `span=` |
-| after the pipe that closes a row | that row | `.bold .italic .underline .invert .shade .left .center .right` |
+| the end of a body cell | that cell | the cell classes, `span=`, `size=` |
+| after the pipe that closes a row | that row | `.bold .italic .underline .invert .shade .left .center .right` `size=` |
 
 ## A cell
 
-At the end of a cell's text: `.bold` `.italic` `.underline` `.strike`, `.invert` (white on one black box, the
-whole cell), `.shade` (light grey dots behind the text), and `.left` `.center`
+At the end of a cell's text: `.bold` `.italic` `.underline` `.strike`, `.invert` (white on one black box), `.shade` (light grey dots behind the text), and `.left` `.center`
 `.right`, which align that cell only. A title cell keeps its column settings and takes these too.
 
 `<br>` (or `<br/>`, `<br />`) in a cell's text starts a new line in it, title or body (`| Qtd<br>Un |`, as GitHub
@@ -56,12 +55,15 @@ Starting in the 3rd column, under the description:
 
 After the pipe that closes the row, with nothing after it. A `{…}` there is the row's when the row has more
 cells than the title row, or when the row starts with a pipe; otherwise a last cell that is only `{…}` is a cell.
-GitHub and Obsidian ignore that extra cell, so the table stays a table there. Every cell of the row takes the classes; a cell's own alignment wins, styles add up (with the table's too).
+GitHub and Obsidian ignore that extra cell. Every cell of the row takes the classes; a cell's own alignment wins, styles add up (with the table's too).
 `.invert` and `.shade` make one band across the whole row, spaces between columns and spans included.
 
 ```markdown
 | | TOTAL | 61,00 | {.invert .bold}
 ```
+
+`size=` on a row or a cell (`2x`, `22px`): its text at that size, the row taller; its column widens when it can,
+else the text wraps; a number is never cut (`L118`).
 
 A cell that is only `{…}` before a closing pipe is a cell: `| a | {.shade} |` shades the second cell. An empty
 `{}` or an `{#id}` alone stays text.

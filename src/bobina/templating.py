@@ -17,6 +17,7 @@ import functools
 import math
 import re
 import time
+import unicodedata
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 from datetime import time as dtime
@@ -309,17 +310,20 @@ RESERVED_CHARS = re.compile("[\ue000-\ue004]")  # bobina's own marks (PH_OPEN, P
 def clean_data(fields: dict | None, nudges: Nudges) -> dict | None:
     """The data of a job (--data rows, --set, --ask answers, MCP and chat fields, joined sources; keys too) without
     the characters bobina reserves for its own marks: a value can then never point at another value's text (a
-    placeholder). Said once (M124) when some were there; the same container when there were none."""
+    placeholder). Said once (M124) when some were there; the same container when nothing changed. In NFC, as the
+    document is (split_front_matter)."""
 
     found = False
 
     def clean(v):  # one walk; a container is copied only when something in it changed
         nonlocal found
         if isinstance(v, str):
-            if not RESERVED_CHARS.search(v):
+            out = unicodedata.normalize("NFC", str.__str__(v))  # a combining accent joins its letter (é)
+            if RESERVED_CHARS.search(out):
+                found = True
+                out = RESERVED_CHARS.sub("", out)
+            if out == v:
                 return v
-            found = True
-            out = RESERVED_CHARS.sub("", str.__str__(v))
             return Tainted(out) if isinstance(v, Tainted) else out
         if isinstance(v, dict):
             pairs = [(clean(k), clean(x)) for k, x in v.items()]
@@ -398,7 +402,9 @@ def front_matter_lines(text: str) -> dict[str, int]:
 
 
 def split_front_matter(text: str) -> tuple[dict, str, int]:
-    """Returns (meta, body, number of lines taken by the front matter)."""
+    """Returns (meta, body, number of lines taken by the front matter), both in NFC: an accent written as a
+    combining mark (Cafe + U+0301) joins its letter (é), as the printer's code pages and the fonts have it."""
+    text = unicodedata.normalize("NFC", text)
     m = FM_RE.match(text)
     if not m:
         return {}, text, 0

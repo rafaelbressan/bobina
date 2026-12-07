@@ -234,6 +234,7 @@ from this list.
 | `L112` | note | turned columns too tall for the label: more labels, or a picture drawn smaller |  |
 | `L113` | note | rotate=90 on columns turns their picture: orientation=vertical lays them out along the roll |  |
 | `L114` | warning | turned columns: a block cut across its lines between two labels (read them together) |  |
+| `L118` | warning | a number wider than its line printed a size smaller: a number is never cut |  |
 
 ### Codes (QR, barcodes, Pix)
 

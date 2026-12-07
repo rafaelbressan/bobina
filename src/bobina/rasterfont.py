@@ -12,6 +12,7 @@ import os
 import re
 import shutil
 import subprocess
+import unicodedata
 from dataclasses import dataclass
 from functools import lru_cache
 
@@ -647,7 +648,7 @@ def _breaks(text: str) -> list[int]:
     return out
 
 
-SOFT_AFTER = frozenset("/?&=-_.#")  # a word longer than the line is cut right after one of these when it can
+SOFT_AFTER = frozenset("/?&=-_.#@")  # a word longer than the line is cut right after one of these when it can
 
 
 def soft_break(text: str, at: int) -> bool:
@@ -658,6 +659,26 @@ def soft_break(text: str, at: int) -> bool:
     if not 0 < at < len(text) or text[at - 1] not in SOFT_AFTER or text[at] in SOFT_AFTER:
         return False
     return not (text[at - 1] == "." and at > 1 and text[at - 2].isdigit() and text[at].isdigit())
+
+
+def _sign(ch: str) -> bool:
+    return ch in SOFT_AFTER or unicodedata.category(ch).startswith("P")
+
+
+def mid_word(text: str, at: int) -> bool:
+    """Whether a word cut at offset `at` of its `text` was cut between two of its letters (or digits, or icons),
+    which L101 says: a cut next to a sign (Wiśniewska-|Kowalczyk, /path|/, gov.|br) loses nothing; a number is
+    cut wherever it is cut (19.|90, 1.234|.567)."""
+    if not 0 < at < len(text):
+        return False
+    a, b = text[at - 1], text[at]
+    if a.isdigit() and b.isdigit():
+        return True
+    if (a in ".,:/" and b.isdigit() and at > 1 and text[at - 2].isdigit()) or (
+        b in ".,:/" and a.isdigit() and at + 1 < len(text) and text[at + 1].isdigit()
+    ):
+        return True  # inside a number: 19.|90, 1.234|,56
+    return not (_sign(a) or _sign(b))
 
 
 def _cut(u: list[Tok], room: int) -> tuple[list[Tok], list[Tok]]:
@@ -727,8 +748,9 @@ def letter_width(toks: list[Tok]) -> int:
 
 def layout_lines(toks: list[Tok], width: int, hang: int, split=None) -> list[list[Tok]]:
     """Tokens wrapped at their spaces into lines `width` dots wide (`width - hang` after the first). A word wider
-    than a whole line is cut to fill lines (_cut), never drawn past the paper; split(word, room) is called once for
-    each word that was cut (to say it: L101). A line too narrow for one letter (letter_width) cuts nothing."""
+    than a whole line is cut to fill lines (_cut), never drawn past the paper; split(word, room, mid) is called once
+    for each word that was cut, mid: a cut fell between two letters (mid_word; L101 says only those). A line too
+    narrow for one letter (letter_width) cuts nothing."""
     units: list[list[Tok]] = []  # words: a token and the glued parts after it
     for t in toks:
         if t.glue and units and not units[-1][0].brk and not units[-1][-1].space:
@@ -772,16 +794,19 @@ def layout_lines(toks: list[Tok], width: int, hang: int, split=None) -> list[lis
                 cw -= cur.pop().adv()
             lines.append(cur)
             cur, cw, avail = [], 0.0, width - hang
-        whole, room = u, avail
+        whole, room, mid = u, avail, False
         while tw > avail and width - hang >= letter_width(u):  # wider than a whole line: cut to fill lines
             head, rest = _cut(u, avail)
             if not rest:  # one letter or icon wider than the line: whole, it sticks out
                 break
             lines.append(head)
+            ends = "".join(t.text for t in head)[-1:] + "".join(t.text for t in rest)[:2]
+            pre = "".join(t.text for t in head)[-2:-1]
+            mid = mid or mid_word(pre + ends, len(pre) + 1)
             u, avail = rest, width - hang
             tw = advance(u)
         if u is not whole and split is not None:
-            split(whole, room)
+            split(whole, room, mid)
         cur.extend(u)
         cw += tw
     while cur and cur[-1].space:

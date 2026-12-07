@@ -128,7 +128,7 @@ def test_an_alignment_class_overrides_the_column_for_that_cell_only():
 def test_unknown_and_idle_names_in_a_cell_are_said_and_taken_out():
     res = build(BILL + "| Rice {.boldd} | 1 {.compact} | 9,00 {size=2} |\n")
     assert said(res, "M101") == ["unknown class '.boldd'", ".compact at the end of a table cell does nothing",
-                                 "size= at the end of a table cell does nothing"]  # fmt: skip
+                                 "unknown size '2'"]  # fmt: skip
     assert "{" not in "".join(lines(res))
 
 
