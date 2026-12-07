@@ -1121,6 +1121,8 @@ Nudges:
 | `C108` | warning | a title names no column of the `data=` file |
 | `C109` | warning | `data=` file not read |
 | `C110` | note | label-only chart rows at its ends left out |
+| `C111` | note | a line chart of one point: a mark |
+| `C112` | warning | more series than chart looks |
 | `F201` | warning | font below its tested size |
 | `F202` | warning | untested font, strokes 1 dot |
 | `F203` | warning | font not found: a bundled one |
@@ -1148,8 +1150,8 @@ Nudges:
 | `Q108` | warning | barcode module too thin to scan |
 | `Q109` | warning | invalid or empty code content |
 | `Q110` | warning | barcode turned vertical to fit the paper |
-| `Q111` | warning | payment code not built: an attribute missing or wrong (exit 9) |
-| `Q112` | warning | contact code not built: network or value wrong (exit 9) |
+| `Q111` | warning | payment code not built (exit 9) |
+| `Q112` | warning | contact code not built (exit 9) |
 | `Q113` | note | fixed-module native QR: printed as an image |
 | `Q114` | note | code in an inverted box: black on white |
 | `Q115` | warning | … its margin short, or reversed |
@@ -1168,6 +1170,7 @@ Nudges:
 | `L112` | note | turned label too tall: more labels, or a picture shrunk |
 | `L113` | note | `rotate=90` on columns: `orientation=vertical` meant? |
 | `L114` | warning | turned label: a block cut across its lines |
+| `L115` | note | an empty box: only its frame |
 | `I101` | warning | image not found, unreadable or unsupported |
 | `I102` | note | image downscaled to the paper width |
 | `I103` | warning | network image skipped (`--allow-net` if trusted) |
@@ -1203,6 +1206,7 @@ Nudges:
 | `M106` | note | 4+ asterisks printed as written (`literal_asterisks: false`: bold) |
 | `M107` | note | `***text***` is bold italic |
 | `M108` | note | a long `===`/`---` under text made a title |
+| `M109` | warning | table cells past the title row left out |
 | `M120` | note | field rendered as Markdown |
 | `M121` | warning | raw block removed from a variable |
 | `M122` | warning | image removed (not the author's value) |
@@ -1211,23 +1215,23 @@ Nudges:
 | `M130` | warning | undefined variable printed as empty |
 | `M131` | warning | required template field is empty |
 | `M140` | warning | counter passed its stop value |
-| `M150` | warning | `--join`: main rows without a match (joined fields empty) |
-| `M151` | warning | `--join`: a key repeated in the joined source (first row used) |
-| `M152` | warning | `--join`: a column in two sources; `{{ col }}` is the main one's |
-| `M153` | warning | data values lost: more fields than the header, or under an empty one |
+| `M150` | warning | `--join`: main rows without a match |
+| `M151` | warning | `--join`: a key repeated in the joined source (first used) |
+| `M152` | warning | `--join`: a column in both sources; the main one's is used |
+| `M153` | warning | data values lost: extra fields, or an empty header |
 | `M154` | warning | a column name repeated in the header (the last is used) |
 | `M155` | note | a data source renamed: a column has its name |
 | `M156` | note | an option has no effect here |
 | `M157` | warning | `--set` replaces the data column of its name |
-| `M158` | note | data columns renamed for `{{ }}`: `Product Name` → `product_name` |
+| `M158` | note | data columns renamed for `{{ }}` (`Product Name` → `product_name`) |
 | `M159` | warning | two data columns get the same name; the first keeps it |
 | `M160` | note | Excel formula cells without a saved value print empty |
 | `M161` | warning | no icon with that `:name:` (printed as written) |
 | `M201` | warning | date pattern looks like Moment.js |
-| `M202` | warning | not a number, or a date out of the calendar (printed as is) |
-| `M203` | note | the machine's locale, from its time zone, saved (said once) |
+| `M202` | warning | not a number or date (printed as is) |
+| `M203` | note | the machine's locale guessed from its time zone, saved |
 | `M204` | note | no machine locale: dates, numbers, money in English |
-| `M205` | warning | the document's `locale:` is unknown (the machine's is used) |
+| `M205` | warning | unknown `locale:` (the machine's is used) |
 | `M310` | error | templates cannot read files |
 | `M311` | error | unsafe template operation |
 | `M312` | error | a variable cannot choose a file path |
