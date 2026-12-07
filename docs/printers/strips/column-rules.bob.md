@@ -1,8 +1,9 @@
 ---
 # Paper strip for lines between columns (src/bobina/features.py "column-rules", rule=solid|dashed|dotted), about 7 cm.
 # Print it, photograph it in daylight and compare each row with: bobina preview column-rules.bob.md -o strip.png
-# It passes when each line runs straight down the middle of its gap, as tall as the row, as dark as a --- rule
-# of the same thickness (2 and 3 dots), the dashes and dots even, and no letter touches a line.
+# It passes when each line runs straight down the middle of its gap, as tall as the row's lines (beside one line:
+# its ascender to its descender, so the dotted rule shows three dots, not a colon), as dark as a --- rule of the same
+# thickness (2 and 3 dots), the dashes and dots even, and no letter touches a line.
 ---
 :::: {.columns rule=solid valign=middle}
 ::: {.column}

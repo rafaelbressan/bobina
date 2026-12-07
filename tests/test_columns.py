@@ -474,15 +474,26 @@ def rule_column(im, x: int) -> int:
     return sum(1 for y in range(g.height) if g.getpixel((x, y)) < 128)
 
 
+def rule_span(im, x: int) -> tuple[int, int]:
+    """The first and last+1 rows of dots at x that are ink."""
+    g = im.convert("L")
+    ys = [y for y in range(g.height) if g.getpixel((x, y)) < 128]
+    return (ys[0], ys[-1] + 1) if ys else (0, 0)
+
+
+LINE, GAP = 24, 6  # a line of the printer font: 24 dots from ascender to descender, 6 dots of leading after it
+
+
 def test_rule_solid_draws_a_line_in_the_middle_of_each_gap_the_rows_height():
     res = build(cols("Getnet", "Via Cliente\n06/12/2026", "VISA\n****0141", opts="rule=solid"))
     (row,) = rows_of_columns(res)
     a, b, c = row.columns.columns
     for left, right in ((a, b), (b, c)):
         mid = (left.left * CW + left.inner + right.left * CW) // 2
-        top, foot = ink(row.image)[1], ink(row.image)[3]
-        assert rule_column(row.image, mid) == foot - top  # solid, from the top of the text to its foot
-        assert rule_column(row.image, mid - 1) == foot - top  # 2 dots thick
+        # solid, from the top of the first line to the foot (descender) of the last, not only the letters' ink
+        assert rule_span(row.image, mid) == (0, 3 * (LINE + GAP) - GAP)
+        assert rule_column(row.image, mid) == 3 * (LINE + GAP) - GAP
+        assert rule_column(row.image, mid - 1) == 3 * (LINE + GAP) - GAP  # 2 dots thick
         assert rule_column(row.image, mid + 1) == 0
     assert "P301" not in codes(res) and "column-rules" in row.untested  # tested on paper (MTP-II, 07/12)
 
@@ -502,6 +513,35 @@ def test_no_rule_draws_nothing_between_columns():
     assert rule_column(row.image, (a.left * CW + a.inner + b.left * CW) // 2) == 0
 
 
+def rule_dots(im, x: int) -> int:
+    """How many separate strokes (dots, dashes) the column of dots at x has."""
+    g = im.convert("L")
+    inked = [g.getpixel((x, y)) < 128 for y in range(g.height)]
+    return sum(1 for y, on in enumerate(inked) if on and (y == 0 or not inked[y - 1]))
+
+
+@pytest.mark.parametrize("style, last", [("solid", 0), ("dashed", 4), ("dotted", 6)])
+def test_a_rule_beside_one_line_is_as_tall_as_the_line_not_its_ink(style, last):
+    """A dotted rule as tall as the ink of "dotted, 3 dots" was two dots and read as ":" on paper (MTP-II, 07/12).
+    `last`: the white a dash or dot pattern may leave at an end of the line."""
+    for text in ("dotted, 3 dots", "B", "a", "-"):
+        (row,) = rows_of_columns(build(cols(text, "B", opts=f"rule={style} thickness=3")))
+        a, b = row.columns.columns
+        top, foot = rule_span(row.image, (a.left * CW + a.inner + b.left * CW) // 2)
+        assert top <= last and LINE - last <= foot <= LINE and foot - top >= LINE - last, (style, text)
+    for t, least in ((3, 3), (2, 4)):  # dots every 9 dots (thickness 3), every 6 (2)
+        (row,) = rows_of_columns(build(cols("dotted, 3 dots", "B", opts=f"rule=dotted thickness={t}")))
+        a, b = row.columns.columns
+        assert rule_dots(row.image, (a.left * CW + a.inner + b.left * CW) // 2) >= least
+
+
+def test_a_rule_beside_a_picture_is_as_tall_as_the_picture():
+    (row,) = rows_of_columns(build(cols(QR, "B", opts="rule=solid")))
+    a, b = row.columns.columns
+    top, foot = rule_span(row.image, (a.left * CW + a.inner + b.left * CW) // 2)
+    assert foot - top >= ink(row.image)[3] - ink(row.image)[1]
+
+
 def test_dashed_and_dotted_rules_are_broken_lines_and_thickness_widens_them():
     for style in ("dashed", "dotted"):
         (row,) = rows_of_columns(build(cols("A\nA\nA", "B", opts=f"rule={style} thickness=3")))
@@ -515,10 +555,7 @@ def test_each_row_of_wrapped_columns_gets_its_own_rule():
     res = build(cols("A", "B", "C" * 30, opts="rule=solid wrap=wrap"))
     first, second = rows_of_columns(res)
     a, b = first.columns.columns
-    assert (
-        rule_column(first.image, (a.left * CW + a.inner + b.left * CW) // 2)
-        == ink(first.image)[3] - ink(first.image)[1]
-    )
+    assert rule_column(first.image, (a.left * CW + a.inner + b.left * CW) // 2) == LINE
     assert len(second.columns.columns) == 1 and "column-rules" not in second.untested  # alone: no gap, no line
 
 

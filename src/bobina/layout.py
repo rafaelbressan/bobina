@@ -2454,7 +2454,12 @@ class Layout:
                 keep, darks = keep + _moved(k, x, y), darks + _moved(dk, x, y)
             views.append(Column(rows, w * cw, x // cw, max(0, y), va))
             x += (w + g) * cw
-        ruled = self.draw_rules(full, views, rule, line, top, tall)  # as tall as the columns' ink, not its leading
+        if rule:  # as tall as the row's lines, ascender to descender (not their ink: one short line read as ":")
+            boxes = [(max(0, y), y + im.height - self.trailing_gap(rows))
+                     for (rows, im, _, h, _), y in zip(parts, ys, strict=True) if h]  # fmt: skip
+            above, foot = min(top, *(b[0] for b in boxes)), max(top + tall, *(b[1] for b in boxes))
+            top, tall = above, min(foot, height) - above
+        ruled = self.draw_rules(full, views, rule, line, top, tall)
         full = self.draw_bars(full, indent, 0)
         marks = {u for rows, *_ in parts for r in rows if isinstance(r, BitmapRow) for u in r.untested} | {"columns"}
         marks |= {"column-rules"} if ruled else set()
@@ -2463,6 +2468,14 @@ class Layout:
         spans = tuple((y + a, y + b, k) for (*_, codes), y in zip(parts, ys, strict=True) for a, b, k in codes)
         return [BitmapRow(_bw(full), line, "columns", untested=tuple(sorted(marks)), columns=view, code_spans=spans,
                           keep=keep, dark=darks), *raws]  # fmt: skip
+
+    def trailing_gap(self, rows: list) -> int:
+        """The leading after the last line of a column's rows (the dots below its descender), 0 when it does not end
+        in a line of the printer font."""
+        last = rows[-1] if rows else None
+        if isinstance(last, TextRow):
+            return self.em.row_height(last) - self.em.ch * last.height()
+        return 0
 
     def column_part(self, col: Div, w: int, length: int | None = None) -> tuple:
         """A column laid out `w` letters wide (laid_column) and drawn: (rows, raw rows, pictures, its image or None
