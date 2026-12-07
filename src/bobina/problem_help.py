@@ -39,6 +39,11 @@ FIX = {
         "Nothing to fix when they are a heading or a Total row; put a value under the label to draw it. A label with "
         "no value between rows with values is a gap in the line."
     ),
+    "C111": "Give the chart more rows to draw a line, or chart=bar for a single value.",
+    "C112": (
+        "Draw 4 line series (3 bar series) or fewer in one chart; put the others in a second chart under it, so each "
+        "line keeps a pattern of its own in the legend."
+    ),
     # F fonts
     "F301": "Nothing to fix: the line prints as an image (a little slower). Remove that character to keep it native.",
     "F302": "Pick a font that has the character (bobina fonts list) or replace the character.",
@@ -157,6 +162,10 @@ FIX = {
         "Nothing is lost: the block goes on in the next label, cut across a line. Read the labels together, or "
         "make it fit: a longer length=, a smaller size= or width=, less in it, or take it out of the turned columns."
     ),
+    "L115": (
+        "Put what the box frames between its ::: lines. For an empty frame to write in by hand, give it room: a line "
+        "of only &nbsp; is an empty line, one per line of room."
+    ),
     "L113": (
         "Nothing to fix if you want the picture turned. For a label read sideways, write orientation=vertical on "
         "the columns instead of rotate=: they are laid out along the roll, length= long (72 mm by default)."
@@ -253,6 +262,10 @@ FIX = {
     "M108": (
         "To print the line, leave a blank line between the text and it: a line of = prints as written, a line of "
         '- draws a divider; --- {char="="} fills the line with any character. For a title, write # Title.'
+    ),
+    "M109": (
+        "Give the title row as many cells as the longest row (| Item | Qty | Price |), or join the cells into one: "
+        "Markdown drops a cell past the title row's count."
     ),
     "M120": "Nothing to fix: the value was asked to render as Markdown (| markdown).",
     "M121": "Raw blocks cannot come from a value that is not the author's own: put them in the document.",

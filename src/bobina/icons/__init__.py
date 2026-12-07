@@ -28,7 +28,7 @@ ALIASES = {
     "cold": "snowflake", "frozen": "snowflake", "freeze": "snowflake", "hot": "flame", "fire": "flame",
     "water": "droplet", "drop": "droplet", "temperature": "thermometer", "email": "mail", "pin": "map-pin",
     "location": "map-pin", "time": "clock", "date": "calendar", "cart": "shopping-cart", "cut": "scissors",
-    "like": "thumbs-up", "gluten": "wheat", "dairy": "milk", "nuts": "nut", "glass": "glass-water",
+    "like": "thumbs-up", "+1": "thumbs-up", "gluten": "wheat", "dairy": "milk", "nuts": "nut", "glass": "glass-water",
     "person": "user-round", "user": "user-round", "box": "package", "parcel": "package", "delivery": "truck",
     "price": "tag", "sale": "tag", "rain": "umbrella", "medicine": "pill", "food": "utensils",
     "recyclable": "recycle", "mobius": "recycle", "hand-wash": "wash-hand", "do-not-wash": "no-wash",
@@ -39,9 +39,10 @@ ALIASES = {
 }  # fmt: skip
 
 # :fragile: -> an icon; :fragile::keep-dry: is two. A run of shortcodes is not next to a letter, digit, colon or slash
-# (10:30:00, a:b:c, https://x.com/:id: stay text). ONE is a single shortcode inside a run.
-RUN = re.compile(r"(?<![\w:/])((?::[A-Za-z][A-Za-z0-9_+-]*:)+)(?![\w:/])")
-ONE = re.compile(r":([A-Za-z][A-Za-z0-9_+-]*):")
+# (10:30:00, a:b:c, https://x.com/:id: stay text). ONE is a single shortcode inside a run; :+1: and :-1: are names too
+# (GitHub's thumbs up and down).
+RUN = re.compile(r"(?<![\w:/])((?::(?:[A-Za-z][A-Za-z0-9_+-]*|[+-]1):)+)(?![\w:/])")
+ONE = re.compile(r":([A-Za-z][A-Za-z0-9_+-]*|[+-]1):")
 
 PUA = 0x10F000  # Supplementary Private Use Area-B: not used by symbol fonts (Nerd Fonts use area A)
 

@@ -60,7 +60,7 @@ A table with only its title row and second line, and `data=` under it:
 
 | `chart=` | Draws |
 |---|---|
-| `line` | a 2-dot line through the points |
+| `line` | a 2-dot line through the points; solid, dashed, dotted, dash-dot for series 1 to 4 (a point alone: a mark) |
 | `bar` | a bar per label; several series side by side (black, grey, outlined) |
 | `area` | a line, the area down to zero (up to zero below it) in the paper's tested grey |
 | `sparkline` | a small line, no axes, no labels, one text line tall: beside a number in columns |
@@ -75,8 +75,9 @@ the next January.
   `.right`; inside boxes and columns.
 - Labels come first: the printer font's look and size, or `size=16px`, `font=`; the drawing gets what is left.
   Too small for them: fewer, then smaller labels (`C105`), never cut.
-- `y-ticks=3` (the default): round values written short (`300K`, `1.2M`, `-1.5`), turned along the axis;
-  `y-labels=horizontal` writes them upright. `x-labels=all|ends|4` (default: as many as fit).
+- `y-ticks=3` (the default): round values written short (`300K`, `1.2M`, `80T`, `1.2e15`, `-1.5`), turned along
+  the axis; `y-labels=horizontal` writes them upright. `x-labels=all|ends|4` (default: as many as fit; the last one
+  left out is said: `C105`).
 - `.grid`: dotted lines at the Y values. `.no-axes`: no axes and no axis labels. `title="Câmara fria"`: a line above.
 - `orientation=vertical`: turned along the roll, read sideways; `width=` is across the paper, `length=90mm` along it.
 
@@ -111,3 +112,5 @@ supply
 | `C106` | nothing to draw (no value column): printed as a table |
 | `C107` | repeated labels combined |
 | `C108`, `C109` | a title the file lacks; a file not found or unreadable |
+| `C111` | a line of one point: drawn as a mark |
+| `C112` | more series than looks (4 line patterns, 3 bar fills): which look alike |

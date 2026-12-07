@@ -352,7 +352,8 @@ def test_what_a_row_does_not_take_is_said():
 
 def test_a_row_brace_from_data_stays_literal():
     res = build(BILL + "| Rice | 1 | 9,00 | {{ extra }}\n", fields={"extra": Tainted("{.invert}")})
-    assert not codes(res) and not any(isinstance(r, BitmapRow) and r.kind == "band" for r in res.rows)
+    assert not any(isinstance(r, BitmapRow) and r.kind == "band" for r in res.rows)
+    assert codes(res) == ["M109"] and said(res, "M109") == ["this row has 4 cells, the title row 3: 1 cell left out: {.invert}"]  # fmt: skip
 
 
 # --- never wider than the paper -------------------------------------------------------------------------------------

@@ -1605,6 +1605,9 @@ class Layout:
         32 letters of 58 mm). rotate= and .flip turn the box here, before it is placed and the quote bars drawn."""
         a, line = d.attrs, d.line
         self.idle(a, line, BOX_TAKES, "on a box", BOX_HINT)
+        if not d.children:
+            self.n.add("L115", "an empty box: only its frame prints", line,
+                       "put what it frames between its ::: lines; room to write in: a line of &nbsp; each")  # fmt: skip
         cw, ch = self.p.cell
         raw = str(a.kv.get("title", ""))
         title = " ".join(self.text(raw).split())
@@ -4231,7 +4234,12 @@ class Layout:
 
     def table_title_marks(self, t: Table, head, style: str) -> None:
         """What the title row's {…} or its cells' .invert and .shade cannot do, said (M101): a table whose titles
-        are empty prints no title row to style; style=header-invert titles are white on black already."""
+        are empty prints no title row to style (nor does style=receipt or header-invert); style=header-invert titles
+        are white on black already."""
+        if not head and style in ("receipt", "header-invert"):  # styles of the title row alone
+            self.n.add("M101", f"style={style} does nothing here: the titles are empty, no title row prints",
+                       self.said_at(t, "style="), "write the titles (| Item | Price |), or a style for the rows: "
+                       "lines, zebra or grid")  # fmt: skip
         names = sorted({f".{c}" for a in [t.head_row, *t.heads] for c in a.classes})
         if not head and names:
             self.n.add("M101", f"{' '.join(names)} on the title row: its titles are empty, no title row prints",

@@ -127,6 +127,44 @@ def parse_attrs(s: str) -> Attrs | None:
     return a
 
 
+SETTING_WORDS = re.compile(r"""(?:[^\s"']+|"[^"]*"|'[^']*')+""")  # a {…}'s words, a quoted value one word
+
+
+def spaced_attrs(s: str) -> tuple[Attrs, list[str]] | None:
+    """`s` read as settings whose value with spaces lacks its quotes ({font=Atkinson Hyperlegible}): the words after
+    an unquoted value are part of it, up to the next setting. (the attributes, each such value as it is written in
+    quotes); None when `s` is no such list (a word that is not a setting and follows no unquoted value)."""
+    a, last = Attrs(), None
+    for word in SETTING_WORDS.findall(s):
+        got = parse_attrs(word)
+        if got is not None and (got.classes or got.kv):
+            a = a.merged(got)
+            last = next(iter(got.kv)) if "=" in word and word.split("=", 1)[1][:1] not in "\"'" else None
+        elif last is not None and "=" not in word and word[:1] not in "\"'":
+            a.kv[last] += " " + word
+        else:
+            return None
+    spaced = [f'{k}="{v}"' for k, v in a.kv.items() if " " in v and f'"{v}"' not in s and f"'{v}'" not in s]
+    return (a, spaced) if spaced else None
+
+
+def say_spaced(spaced: list[str], line: int | None, nudges: Nudges) -> None:
+    nudges.add("M101", f"{', '.join(q.replace(chr(34), '') for q in spaced)}: a value with spaces goes in quotes", line,
+               " ".join(spaced))  # fmt: skip
+
+
+def lenient_attrs(s: str, line: int | None, nudges: Nudges | None) -> Attrs | None:
+    """parse_attrs, and a value with spaces and no quotes read as its words and said (M101), when every key is one
+    bobina reads (prose such as {name=John Smith} stays text); None: not settings."""
+    a = parse_attrs(s)
+    if a is not None or nudges is None or (got := spaced_attrs(s)) is None:
+        return a
+    if not set(got[0].kv) <= KNOWN_KEYS | TABLE_ONLY | DIVIDER_KEYS | IMAGE_KEYS:
+        return None
+    say_spaced(got[1], line, nudges)
+    return got[0]
+
+
 def check_attrs(
     a: Attrs, line: int, nudges: Nudges, keys: bool = True, extra: frozenset = frozenset(), classes=frozenset()
 ):
@@ -467,16 +505,17 @@ def inline_runs(node, base: Run | None = None, cell: bool = False) -> list[Run]:
     return [r for r in out if r.text]
 
 
-def _strip_tail_attrs(inline_node) -> Attrs | None:
-    """Removes a trailing `{...}` from the last text child (heading/paragraph attributes). A value from --set/--data
-    is still a placeholder here, so its braces never match: data stays literal (FORMAT §7.4)."""
+def _strip_tail_attrs(inline_node, line: int | None = None, nudges: Nudges | None = None) -> Attrs | None:
+    """Removes a trailing `{...}` from the last text child (heading/paragraph attributes); with nudges, a value with
+    spaces and no quotes is read and said (lenient_attrs). A value from --set/--data is still a placeholder here, so
+    its braces never match: data stays literal (FORMAT §7.4)."""
     kids = inline_node.children
     if not kids or kids[-1].type != "text":
         return None
     m = ATTR_TAIL.search(kids[-1].content)
     if not m:
         return None
-    a = parse_attrs(m.group(1))
+    a = lenient_attrs(m.group(1), line, nudges)
     if a is None:
         return None
     kids[-1].token.content = kids[-1].content[: m.start()]
@@ -955,7 +994,7 @@ def div_attrs(info: str, line: int, nudges: Nudges) -> Attrs:
             got = parse_attrs(word)
             if got is not None and (got.classes or got.kv):
                 a = a.merged(got)
-                bare = got.kv and word.split("=", 1)[1][:1] not in "\"'"
+                bare = "=" in word and word.split("=", 1)[1][:1] not in "\"'"  # #id: no value
                 last = next(iter(got.kv)) if bare else None
             elif last is not None:  # title=MESA GRANDE: the words after an unquoted value are part of it
                 a.kv[last] += " " + word
@@ -965,8 +1004,7 @@ def div_attrs(info: str, line: int, nudges: Nudges) -> Attrs:
                 odd.append(word)
         spaced = [f'{k}="{v}"' for k, v in a.kv.items() if " " in v and f'"{v}"' not in inner and f"'{v}'" not in inner]
         if spaced:
-            nudges.add("M101", f"{', '.join(q.replace(chr(34), '') for q in spaced)}: a value with spaces goes in "
-                       "quotes", line, " ".join(spaced))  # fmt: skip
+            say_spaced(spaced, line, nudges)
         if odd:
             nudges.add("M101", f"::: {info}: {' '.join(odd)} is not a setting (ignored)", line,
                        '::: {.box title="TABLE 4" width=half}')  # fmt: skip
@@ -1079,7 +1117,7 @@ def _blocks(nodes, nudges: Nudges, off: int, src: list[str]) -> list[Block]:
             continue
         if t == "heading":
             inline = n.children[0]
-            a = _strip_tail_attrs(inline) or Attrs()
+            a = _strip_tail_attrs(inline, ln, nudges) or Attrs()
             check_attrs(a, ln, nudges)
             _underlined(n, src, ln, nudges)
             out.append(Heading(line=ln, attrs=a, level=int(n.tag[1]), runs=inline_runs(inline)))
@@ -1094,7 +1132,7 @@ def _blocks(nodes, nudges: Nudges, off: int, src: list[str]) -> list[Block]:
                     f"write it as ![{m.group(1)}](<{m.group(2).strip()}>)",
                 )
             am = ATTRS_ONLY.fullmatch(raw)
-            if am and out and (a0 := parse_attrs(am.group(1))) is not None:  # attribute line: applies above
+            if am and out and (a0 := lenient_attrs(am.group(1), ln, nudges)) is not None:  # applies above
                 table = isinstance(out[-1], Table)
                 rule = DIVIDER_KEYS if isinstance(out[-1], Divider) else frozenset()
                 check_attrs(a0, ln, nudges, extra=TABLE_ONLY if table else rule,
@@ -1124,7 +1162,7 @@ def _blocks(nodes, nudges: Nudges, off: int, src: list[str]) -> list[Block]:
             paras: list[Paragraph] = []
             _code_lines(inline)
             for seg, a, before in _segments(inline, nudges, ln):
-                if a is None and (a := _strip_tail_attrs(_Lines(seg))) is not None:
+                if a is None and (a := _strip_tail_attrs(_Lines(seg), ln + raw.count("\n"), nudges)) is not None:
                     check_attrs(a, ln + raw.count("\n"), nudges)  # the last line's
                     seg = _trim(seg)
                     if not seg and paras:  # "A {.right}\n{.center}": the last line closes the lines above
@@ -1226,13 +1264,13 @@ def _attr_lines(tb: Table, a: Attrs, line: int) -> None:
     tb.attr_lines.update({**{f".{c}": line for c in a.classes}, **{f"{k}=": line for k in a.kv}})
 
 
-def _row_attrs(tr, src: list[str]) -> Attrs | None:
+def _row_attrs(tr, src: list[str], line: int, nudges: Nudges) -> Attrs | None:
     """The attributes of a table's last "row" that is only `{…}`, with no pipe (GFM goes on with the table on the
     line right under it; with a blank line between it is an attribute line already). None: a real row."""
     if not tr.map or tr.map[0] >= len(src):
         return None
     m = ATTRS_ONLY.fullmatch(re.sub(r"^[\s>]*", "", src[tr.map[0]]))
-    return parse_attrs(m.group(1)) if m else None
+    return lenient_attrs(m.group(1), line, nudges) if m else None
 
 
 COLUMN_KEYS = ("width", "prefix", "suffix")  # a column's settings, at the end of its title cell
@@ -1422,11 +1460,29 @@ TITLE_ROW_NOTE = "a {…} after the title row makes GitHub and Obsidian show the
 TITLE_ROW_HINT = "style=header-invert or classes at the end of each title cell print the same and stay a table there"
 
 
+def _extra_cells(raws: list[str], ncol: int, line: int, nudges: Nudges) -> None:
+    """A body row with more cells than the title row: GFM drops the ones past it. Said (M109) with how many and
+    what they held (a value from --set/--data as its text); empty ones lose nothing and are not counted."""
+    sp = _splice()
+
+    def text(m) -> str:
+        v = sp.value(int(m.group(1)))
+        return v.text if v is not None else ""
+
+    lost = [t for c in raws[ncol:] if (t := PH_RE.sub(text, c).strip())]
+    if not ncol or not lost:
+        return
+    shown = ", ".join(c if len(c) <= 20 else c[:19] + "…" for c in lost[:4]) + (" …" if len(lost) > 4 else "")
+    nudges.add("M109", f"this row has {len(raws)} cells, the title row {ncol}: {len(lost)} cell"
+               f"{'s' if len(lost) != 1 else ''} left out: {shown}", line,
+               "add a column to the title row (| A | B | C |), or join the cells")  # fmt: skip
+
+
 def _table(n, ln, nudges: Nudges, src: list[str]) -> Table:
     tb = Table(line=ln)
     body = n.children[-1] if n.children and n.children[-1].type == "tbody" else None
-    if body and body.children and (a := _row_attrs(body.children[-1], src)) is not None:
-        at = _line(body.children[-1], ln - _line(n, 0))
+    at = _line(body.children[-1], ln - _line(n, 0)) if body and body.children else ln
+    if body and body.children and (a := _row_attrs(body.children[-1], src, at, nudges)) is not None:
         check_attrs(a, at, nudges, extra=TABLE_ONLY, classes=TABLE_CLASSES)
         tb.attrs = a
         _attr_lines(tb, a, at)
@@ -1440,6 +1496,8 @@ def _table(n, ln, nudges: Nudges, src: list[str]) -> Table:
             raws = _raw_cells(source) if source else []
             tail, taken = (None, 0) if section.type == "thead" else _row_tail(raws, source, len(tb.header))
             row = _row_style(tail, at, nudges) if tail is not None else Attrs()
+            if section.type != "thead":
+                _extra_cells(raws[: len(raws) - taken], len(tb.header), at, nudges)
             if section.type == "thead" and tr.map and tr.map[0] in titles:
                 row = _row_style(titles[tr.map[0]], at, nudges)
                 nudges.add("M104", TITLE_ROW_NOTE, at, TITLE_ROW_HINT)
