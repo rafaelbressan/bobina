@@ -4629,6 +4629,7 @@ class Layout:
         """style=header-invert: the titles white on one continuous black band, as wide as the table."""
         m = int(self.p.get("raster.invert_margin_dots", 4))
         im = self.table_canvas(head, geo, m, m)
+        self.off_edges(im, head, geo, m, every=True)
         box = (max(0, geo.x0 - m), 0, min(geo.width, geo.x0 + geo.inner + m), im.height)
         im.paste(ImageOps.invert(im.crop(box)), box[:2])
         return _bw(im)
@@ -4638,12 +4639,63 @@ class Layout:
         above and below the row, as a title band has), then the grey dots of zebra and .shade behind the text."""
         m = int(self.p.get("raster.invert_margin_dots", 4)) if any(b[0] for b in self.line_boxes(lines, geo)) else 0
         im = self.table_canvas(lines, geo, m, m)
+        self.off_edges(im, lines, geo, m)
         boxes = self.line_boxes(lines, geo, m, im.height)
         _invert_boxes(im, boxes, im.height)
         im = _bw(im)
         if zebra:  # the style's row: as wide as the table's text
             im = imaging.shade(im, (geo.x0, 0, geo.x0 + geo.inner, im.height))
         return _shade_boxes(im, boxes, im.height)
+
+    def off_edges(self, im: Image.Image, lines: list[_TLine], geo: _Geo, top: int, every: bool = False) -> None:
+        """Inverted text at the paper's edge moved in (on the canvas, before it is inverted; moved_in), so that its
+        black box, which cannot grow past the paper, keeps a margin there as on its other side: each inverted cell
+        and each cell of an inverted row (`every`: each cell, a title band)."""
+        for i, ln in enumerate(lines):
+            whole = every or _marks_of(ln).row_invert
+            y0, y1 = top + i * geo.ink.line_h, top + (i + 1) * geo.ink.line_h
+            for s, seg in zip(ln.slots, ln.segs, strict=False):
+                if (whole or s.invert) and (d := self.moved_in(ln, s, geo, whole)):
+                    lo, hi = self.drawn_at(ln, s, seg, geo)
+                    piece = im.crop((lo, y0, hi, y1))
+                    im.paste(255, (lo, y0, hi, y1))
+                    im.paste(piece, (lo + d, y0))
+
+    def moved_in(self, ln: _TLine, s: _Slot, geo: _Geo, whole: bool = False) -> int:
+        """How far an inverted cell's text moves away from the paper's edge (dots, + to the right; 0: it does not) to
+        have raster.invert_margin_dots of black there: a pair's box hugs its text and moves with it; a cell's box
+        stays on its columns, the text centred in the room it has (as much black on both sides); in a row's band
+        (`whole`) no further than half the space between two columns. A grid's room and border are its margin."""
+        seg = ln.segs[ln.slots.index(s)]
+        if geo.style == "grid" or not "".join(c.ch for c in seg).strip():
+            return 0
+        lo, hi = self.drawn_at(ln, s, seg, geo)
+        d = _off_edge(lo, hi, geo.width, int(self.p.get("raster.invert_margin_dots", 4)))
+        if not d or (ln.hug and not whole):
+            return d
+        if whole:
+            most = geo.ink.dots(1) // 2
+            return max(-most, min(most, d))
+        b0, b1 = self.cell_box(ln, s, geo)
+        inner, outer = (lo - b0, geo.width - hi) if d < 0 else (b1 - hi, lo)
+        step = min(abs(d), max(0, (inner - outer) // 2))
+        return -step if d < 0 else step
+
+    def cell_box(self, ln: _TLine, s: _Slot, geo: _Geo) -> tuple[int, int]:
+        """A marked cell's box on its columns (mark_boxes): from the middle of the space before it to the middle of
+        the space after it; at the table's sides a little past them, in a grid to its border (not cut to the
+        canvas)."""
+        ink, widths = geo.ink, ln.widths or geo.widths
+        x, edge = geo.x0 + geo.pad, geo.pad if geo.style == "grid" else int(self.p.get("raster.invert_margin_dots", 4))
+
+        def side(at: int, inside: bool, outer: int) -> int:  # at: a column boundary in units, past the gap or not
+            if not inside:
+                return outer
+            return x + ink.dots(at - 1) + (ink.dots(at) - ink.dots(at - 1)) // 2
+
+        start = sum(widths[: s.first]) + s.first
+        end = sum(widths[: s.last + 1]) + s.last + 1
+        return side(start, s.first > 0, x - edge), side(end, s.last < len(widths) - 1, x + geo.inner + edge)
 
     def line_boxes(self, lines: list[_TLine], geo: _Geo, m: int = 0, height: int = 0) -> list[tuple]:
         """mark_boxes for each line of a row, over the dots of that line (the first from the top, the last to
@@ -4659,21 +4711,11 @@ class Layout:
         table's sides, a little past them; in a grid, to its border). An inverted row inverts every cell once."""
         if not lines:
             return []
-        ink = geo.ink
         x, edge = geo.x0 + geo.pad, geo.pad if geo.style == "grid" else int(self.p.get("raster.invert_margin_dots", 4))
-        widths = lines[0].widths or geo.widths
-        last = len(widths) - 1
-
-        def side(at: int, inside: bool, outer: int) -> int:  # at: a column boundary in units, past the gap or not
-            if not inside:
-                return outer
-            return x + ink.dots(at - 1) + (ink.dots(at) - ink.dots(at - 1)) // 2
+        mk = _marks_of(lines[0])
 
         def box(s: _Slot) -> tuple[int, int]:
-            start = sum(widths[: s.first]) + s.first
-            end = sum(widths[: s.last + 1]) + s.last + 1
-            lo = side(start, s.first > 0, x - edge)
-            hi = side(end, s.last < last, x + geo.inner + edge)
+            lo, hi = self.cell_box(lines[0], s, geo)
             return max(0, lo), min(geo.width, hi)
 
         def hugged(s: _Slot) -> tuple[int, int] | None:  # a row of a table of pairs: around the text, none if blank
@@ -4681,11 +4723,11 @@ class Layout:
             if not "".join(c.ch for c in seg).strip():
                 return None
             lo, hi = self.drawn_at(lines[0], s, seg, geo)
-            return max(0, lo - edge), min(geo.width, hi + edge)
+            d = self.moved_in(lines[0], s, geo, mk.row_invert) if s.invert or mk.row_invert else 0  # off_edges
+            return max(0, lo + d - edge), min(geo.width, hi + d + edge)
 
         place = hugged if lines[0].hug else box
         whole = (max(0, x - edge), min(geo.width, x + geo.inner + edge))
-        mk = _marks_of(lines[0])
         cells = [(True, place(s)) for s in mk.inverted] + [(False, place(s)) for s in mk.shaded]
         return [*([(True, whole)] if mk.row_invert else []), *([(False, whole)] if mk.row_shade else []),
                 *((k, b) for k, b in cells if b)]  # fmt: skip
@@ -5102,6 +5144,14 @@ def _kind(lines: list[_TLine], zebra: bool = False) -> str:
     if zebra or mk.row_shade or any(_marks_of(ln).shaded for ln in lines):
         words.append("zebra")
     return " ".join(words) or "drawn"
+
+
+def _off_edge(lo: int, hi: int, width: int, edge: int) -> int:
+    """How far text from `lo` to `hi` moves (dots, + to the right) to stay `edge` dots inside a canvas `width` wide:
+    0 when it already does, or is too wide to."""
+    if hi - lo > width - 2 * edge:
+        return 0
+    return max(0, edge - lo) or min(0, width - edge - hi)
 
 
 def _invert_boxes(im: Image.Image, boxes: list, bottom: int) -> None:
