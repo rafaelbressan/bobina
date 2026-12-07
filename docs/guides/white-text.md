@@ -13,8 +13,8 @@ box keep their white tile, and images are not text: neither changes.
   are 2 dots both ways. Native inverted words (`GS B`) get the printer's bold, `ESC E`.
 - A raster font: its bold face. White raster text under 20 px, or not bold at 48 dots and up, gives `F204`.
 - Text already bold stays bold, without the note; `size=2x` (48 dots) and up keeps its weight.
-- ⚠ not tested on paper: a job that uses it gets `P301` until a strip passes
-  ([docs/printers/strips/inverted-bold.bob.md](../printers/strips/inverted-bold.bob.md)).
+- Tested on paper (MTP-II, 07/12, [strip](../printers/strips/inverted-bold.bob.md)): small white letters legible,
+  bold, not closed up.
 
 The preview shows the bold, as it prints. A printer whose paper holds thin white text can turn it off in its
 profile: `raster.invert_bold_below_px = 0` (a copy of the profile in `~/.config/bobina/profiles/`).

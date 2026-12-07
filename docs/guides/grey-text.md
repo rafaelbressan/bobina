@@ -5,9 +5,8 @@ or some words (`Coffee [decaf]{.shade}`). The printer has no grey, so bobina dra
 of its letters, a chessboard of 2-dot squares. In a [table cell](table-cells.md) or a [box](layout.md) `.shade` is
 the light grey behind the text instead; on images and codes it does nothing (`M101`).
 
-- ⚠ not tested on paper: a job with grey text gets `P301` until a strip passes
-  ([docs/printers/strips/grey-text.bob.md](../printers/strips/grey-text.bob.md)).
-- Thin strokes lose the most: below 16 px bobina says `F207`. Prefer 16 px or more, or bold.
+- Tested on paper (MTP-II, 07/12, [strip](../printers/strips/grey-text.bob.md)): 20 px and up read well, 16 px is
+  faint, 14 px barely there. Below 20 px bobina says `F207`: use 20 px or more, or bold.
 - `bobina view` shows grey words dim (in colour).
 
 ## A card slip's margin

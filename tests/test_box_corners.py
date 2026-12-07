@@ -216,7 +216,17 @@ def test_a_radius_too_large_for_the_box_is_said():
     assert not said(build("::: {.box corner=round radius=large}\nx\n:::\n"))  # a one-line box grows a little
 
 
-def test_corners_are_not_tested_on_paper_yet():
+def test_corners_are_tested_on_paper():
+    res = build("::: {.box corner=round}\nx\n:::\n")
+    assert "P301" not in [n.code for n in res.nudges]  # tested on paper (MTP-II, 07/12)
+    (b,) = [r for r in res.rows if isinstance(r, BitmapRow)]
+    assert "box-corners" in b.untested  # the row still records what it draws: P301 filters by features.untested()
+    assert "box-corners" not in features.untested()
+    assert "P301" not in [n.code for n in build("::: {.box}\nx\n:::\n").nudges]
+
+
+def test_corners_marked_untested_again_still_say_p301(monkeypatch):
+    monkeypatch.setitem(features.FEATURES["box-corners"], "tested_on_paper", False)
     res = build("::: {.box corner=round}\nx\n:::\n")
     assert "P301" in [n.code for n in res.nudges]
     (b,) = [r for r in res.rows if isinstance(r, BitmapRow)]
@@ -256,9 +266,9 @@ def test_the_inside_test_matches_the_shape():
 # --- the paper strip ---------------------------------------------------------------------------------------------
 
 
-def test_the_paper_strip_builds_and_only_notes_what_is_untested():
+def test_the_paper_strip_builds_with_no_note():
     res = build((ROOT / "docs" / "printers" / "strips" / "box-corners.bob.md").read_text(encoding="utf-8"))
-    assert set(n.code for n in res.nudges) <= {"P301", "F206"}
+    assert [n.code for n in res.nudges] == []  # corners and inverted bold tested on paper (MTP-II, 07/12): no P301
     assert len([r for r in res.rows if isinstance(r, BitmapRow) and r.kind == "box"]) >= 5
     assert 50 <= preview.render(res.rows, res.profile).height * 25.4 / 203 <= 80  # mm: "about 7 cm"
 

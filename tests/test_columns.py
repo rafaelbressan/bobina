@@ -484,7 +484,16 @@ def test_rule_solid_draws_a_line_in_the_middle_of_each_gap_the_rows_height():
         assert rule_column(row.image, mid) == foot - top  # solid, from the top of the text to its foot
         assert rule_column(row.image, mid - 1) == foot - top  # 2 dots thick
         assert rule_column(row.image, mid + 1) == 0
-    assert "P301" in codes(res) and "column-rules" in row.untested  # never printed yet
+    assert "P301" not in codes(res) and "column-rules" in row.untested  # tested on paper (MTP-II, 07/12)
+
+
+def test_a_rule_marked_untested_again_still_says_p301(monkeypatch):
+    from bobina import features
+
+    monkeypatch.setitem(features.FEATURES["column-rules"], "tested_on_paper", False)
+    note = next(n for n in build(cols("A", "B", opts="rule=solid")).nudges if n.code == "P301")
+    assert features.FEATURES["column-rules"]["title"] in note.message
+    assert "P301" not in codes(build(cols("A", "B")))
 
 
 def test_no_rule_draws_nothing_between_columns():
@@ -553,12 +562,12 @@ def test_divided_on_a_box_does_nothing():
     assert any(".divided does nothing on a box" in m for m in said(res, "M101"))
 
 
-def test_the_rule_paper_strip_builds_and_only_notes_what_is_untested():
+def test_the_rule_paper_strip_builds_with_no_note():
     from pathlib import Path
 
     strip = Path(__file__).resolve().parents[1] / "docs" / "printers" / "strips" / "column-rules.bob.md"
     res = build(strip.read_text(encoding="utf-8"))
-    assert set(codes(res)) == {"P301"} and len(rows_of_columns(res)) == 4
+    assert codes(res) == [] and len(rows_of_columns(res)) == 4  # column rules tested on paper (MTP-II, 07/12)
 
 
 def test_a_rule_with_no_gap_is_not_drawn_over_the_letters():

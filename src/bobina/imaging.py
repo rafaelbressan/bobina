@@ -286,7 +286,7 @@ def shade(im: Image.Image, box: tuple[int, int, int, int]) -> Image.Image:
 # ordered dither at 50%). Not the light grey behind table text (12.5%, made to stay off the letters): on strokes of
 # 2-3 dots it would leave almost nothing. Never a 1-dot chessboard: it smears into black on the MTP-II. Below
 # GREY_TEXT_MIN_PX the strokes are 1-2 dots and half of them may vanish on paper (F207).
-GREY_DOT, GREY_TEXT_MIN_PX = 2, 16
+GREY_DOT, GREY_TEXT_MIN_PX = 2, 20  # paper, 07/12: 20px and up read well, 16px faint
 
 
 def grey_ink(im: Image.Image, x0: int = 0, y0: int = 0) -> Image.Image:

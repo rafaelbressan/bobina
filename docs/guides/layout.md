@@ -31,7 +31,7 @@ tables, other boxes, [columns](layout-columns.md) (blocks side by side, `:::: {.
 | `.center` `.right` | where a narrower box goes (left by default) |
 | `.shade` | a light grey background, kept off the letters |
 | `.invert` | all black to its edges; what it holds prints white, images inverted, text below 48 dots bold ([`F206`](white-text.md)) |
-| `corner=chamfer` `round` `pill` | corners cut, rounded, or ends half circles as tall as the box (⚠ not tested on paper) |
+| `corner=chamfer` `round` `pill` | corners cut, rounded, or ends half circles as tall as the box |
 | `radius=small` | a corner's size: `small` 1 mm (8 dots), `medium` 2 mm (default), `large` 3 mm, or `2mm`, `16px`, `16` |
 
 A long title wraps with `band` and `inside`; on the border it is cut with "…" (`L109`). A title is in the

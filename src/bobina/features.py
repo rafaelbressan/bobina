@@ -45,8 +45,10 @@ FEATURES = {
     "box-corners": {
         "title": "box corners (corner=chamfer, round, pill): a frame's diagonal and curved lines",
         "where": "documents with ::: {.box corner=…} (docs/guides/layout.md)",
-        "tested_on_paper": False,
-        "evidence": "",
+        "tested_on_paper": True,
+        "evidence": "MTP-II, 07/12 (printed 06/12): chamfer small, round with a border title, a pill, a 3-dot chamfer around "
+        "a pairs table, an inverted chamfer, dashed round large and dotted chamfer printed as the preview: the diagonal "
+        "and curved lines continuous, the text clear of the corners",
     },
     "columns": {
         "title": "columns side by side (:::: {.columns}), each row of them printed as one image",
@@ -59,8 +61,10 @@ FEATURES = {
         "title": "lines between columns (:::: {.columns rule=solid}, dashed or dotted): one down the middle of each "
         "gap",
         "where": "documents with :::: {.columns rule=…} (docs/guides/layout-columns.md)",
-        "tested_on_paper": False,
-        "evidence": "",
+        "tested_on_paper": True,
+        "evidence": "MTP-II, 07/12 (printed 06/12): solid rules between three columns (a card-machine header), a dashed "
+        "rule beside two lines and a turned label's rule across, as the preview; a dotted rule beside a single line "
+        "is only a few dots tall and reads as a colon",
     },
     "turned-columns": {
         "title": "turned columns (:::: {.columns orientation=vertical}): a label along the roll, read sideways",
@@ -75,20 +79,25 @@ FEATURES = {
         "title": "small white-on-black text made bold (a dot taller in the printer font's look; ESC E under GS B)",
         "where": "inverted text below raster.invert_bold_below_px: .invert lines and words, band titles, tables, "
         "what an inverted box holds",
-        "tested_on_paper": False,
-        "evidence": "",
+        "tested_on_paper": True,
+        "evidence": "MTP-II, 07/12 (printed 06/12): band titles, a 2x band, inverted words and a bold one, a table's "
+        "inverted titles and row, an inverted box's small text and a QR in its tile, as the preview: the small white "
+        "letters legible, bold, not closed up",
     },
     "grey-text": {
         "title": "grey text (.shade on a paragraph, a ```text block or [words]{.shade}): half its dots, a chessboard",
         "where": "text with .shade (the pattern: GREY_DOT in imaging.py; docs/guides/grey-text.md)",
-        "tested_on_paper": False,
-        "evidence": "",
+        "tested_on_paper": True,
+        "evidence": "MTP-II, 07/12 (printed 06/12): the printer font grey, grey bold, a grey 2x title, grey words in a "
+        "black line and Atkinson 24/20/16/14px grey: 20px and up read well, 16px faint, 14px barely; a small turned "
+        "grey margin line hard to read (F207 from below 20px)",
     },
     "drawn-bold": {
         "title": "bold drawn a dot wider for a font with no bold at that size (Terminus 12px; F210)",
         "where": "bold text (**, .bold, a table's titles) in a raster font whose bold face is not bolder at its size",
-        "tested_on_paper": False,
-        "evidence": "",
+        "tested_on_paper": True,
+        "evidence": "MTP-II, 07/12 (printed 06/12): Terminus 12px regular and drawn bold, and 14px's own bold, as the "
+        "preview: the drawn bold reads as bold, letters and digits not closed up",
     },
     "charts": {
         "title": "charts drawn from a table (chart=line, bar, area, sparkline)",

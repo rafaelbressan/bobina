@@ -1,6 +1,6 @@
 """Text up a margin and grey text: text turned 90 or 270 in a column is laid out along the column's height (the
 content beside it), and .shade on a paragraph, a ```text block or a span prints the text grey (a chessboard of
-2-dot squares, not tested on paper: P301; small: F207). docs/guides/grey-text.md, docs/guides/layout-columns.md."""
+2-dot squares, tested on paper 07/12: no P301; below 20px: F207). docs/guides/grey-text.md, docs/guides/layout-columns.md."""
 
 from PIL import ImageOps
 
@@ -149,14 +149,14 @@ def test_a_grey_span_greys_only_its_words():
     res = build("Black [grey]{.shade} black\n")
     (row,) = text_rows(res)
     assert [c.shade for c in row.cells if c.ch.strip()] == [False] * 5 + [True] * 4 + [False] * 5
-    assert row.reason == "grey" and "P301" in codes(res)
+    assert row.reason == "grey" and "P301" not in codes(res)
 
 
 def test_shade_on_a_text_block_and_in_a_raster_font():
     for doc in ("```text {.shade}\nExija\n```\n", 'Exija {font="Atkinson Hyperlegible" size=24px .shade}\n'):
         plain = build(doc.replace(".shade", ""))
         res = build(doc)
-        assert "M101" not in codes(res) and "P301" in codes(res), doc
+        assert "M101" not in codes(res) and "P301" not in codes(res), doc
         a = preview_of(plain)
         b = preview_of(res)
         assert 0.3 * dark(a) < dark(b) < 0.7 * dark(a), doc
@@ -168,15 +168,33 @@ def preview_of(res):
     return preview.render(res.rows, res.profile)
 
 
-def test_grey_text_below_16px_is_said_to_fade():
+def test_grey_text_below_20px_is_said_to_fade():
     res = build('small {font="Atkinson Hyperlegible" size=14px .shade}\n')
     assert said(res, "F207") == ["grey text at 14px may fade on paper: half its dots are left out"]
-    assert "F207" not in codes(build('big {font="Atkinson Hyperlegible" size=16px .shade}\n'))
+    res = build('faint {font="Atkinson Hyperlegible" size=16px .shade}\n')  # paper, 07/12: 16px faint
+    assert said(res, "F207") == ["grey text at 16px may fade on paper: half its dots are left out"]
+    assert "F207" not in codes(build('big {font="Atkinson Hyperlegible" size=20px .shade}\n'))
     assert "F207" not in codes(build("printer font {.shade}\n"))  # 24 dots tall
 
 
-def test_grey_text_is_not_tested_on_paper_and_plain_text_says_nothing():
-    assert "P301" in codes(build("a [b]{.shade}\n"))
+def test_grey_text_is_tested_on_paper_and_plain_text_says_nothing():
+    assert "P301" not in codes(build("a [b]{.shade}\n"))
+    assert "P301" not in codes(build("a b\n"))
+
+
+def test_grey_text_marked_untested_again_says_p301(monkeypatch):
+    from bobina import features
+
+    monkeypatch.setitem(features.FEATURES["grey-text"], "tested_on_paper", False)
+    title = features.FEATURES["grey-text"]["title"]
+    for doc in (
+        "a [b]{.shade}\n",
+        "```text {.shade}\nExija\n```\n",
+        'Exija {font="Atkinson Hyperlegible" size=24px .shade}\n',
+        margin(MARGIN, "width=3ch", attrs="rotate=270 .shade"),
+        '| a | b |\n|---|---|\n| [grey]{.shade} | 2 |\n{font="Atkinson Hyperlegible" size=12px}\n',
+    ):
+        assert any(title in m for m in said(build(doc), "P301")), doc
     assert "P301" not in codes(build("a b\n"))
 
 
@@ -210,7 +228,7 @@ def test_the_terminal_view_shows_grey_words_dim():
 
 def test_grey_turned_margin_text_beside_a_slip():
     res = build(margin(MARGIN, "width=3ch", attrs="rotate=270 .shade"))
-    assert not {"L103", "L104", "M101"} & set(codes(res)) and "P301" in codes(res)
+    assert not {"L103", "L104", "M101", "P301"} & set(codes(res))
     row = columns_row(res)
     turned = ink(row.image, column_box(row, 0))
     assert turned[3] - turned[1] > 300
@@ -237,7 +255,7 @@ def test_rotate_90_too_wide_for_its_column_keeps_its_first_lines():
 
 def test_grey_words_in_a_table_cell_are_said_too():
     res = build('| a | b |\n|---|---|\n| [grey]{.shade} | 2 |\n{font="Atkinson Hyperlegible" size=12px}\n')
-    assert "P301" in codes(res) and "F207" in codes(res)
+    assert "P301" not in codes(res) and "F207" in codes(res)
 
 
 def test_a_grey_line_still_says_a_letter_the_printer_lacks():

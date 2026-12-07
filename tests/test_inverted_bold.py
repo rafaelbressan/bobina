@@ -33,7 +33,13 @@ def white(im) -> int:
     return im.convert("L").histogram()[255]
 
 
-def untested(res) -> bool:
+def no_p301(*results) -> bool:
+    """Tested on paper (MTP-II, 07/12): white text made bold gets no P301 (marked untested again, it would:
+    test_white_text_made_bold_marked_untested_again_says_p301)."""
+    return all("P301" not in codes(res) for res in results)
+
+
+def p301_bold(res) -> bool:
     return any("white-on-black" in m for m in said(res, "P301"))
 
 
@@ -49,7 +55,7 @@ def test_an_inverted_line_at_1x_prints_bold_and_a_dot_taller():
     assert band.kind == "band" and all(c.bold for c in band.text_rows[0].cells if c.ch != " ")
     assert white(band.image) > white(drawn(thin)[0].image) * 1.5  # bold and taller: much more white letter
     assert said(res, "F206") == ["inverted text printed bold (1x on line 1): ink fills thin white strokes"]
-    assert untested(res) and "F206" not in codes(thin) and not untested(thin)
+    assert "F206" not in codes(thin) and no_p301(res, thin)
 
 
 def test_f206_is_said_once_for_the_document_with_every_place():
@@ -119,13 +125,13 @@ def test_the_hyphen_is_two_dots_tall_white_on_black():
 def test_an_inverted_line_at_2x_keeps_its_weight():
     res = build("BRS multichain {.invert .center size=2x}\n")
     assert not any(c.bold for c in drawn(res)[0].text_rows[0].cells)
-    assert "F206" not in codes(res) and not untested(res)
+    assert "F206" not in codes(res) and no_p301(res)
     assert drawn(res)[0].image == drawn(build("BRS multichain {.invert .center size=2x}\n", overrides=OFF))[0].image
 
 
 def test_text_already_bold_gets_no_note():
     res = build("**PAID** {.invert}\n")
-    assert "F206" not in codes(res) and untested(res)  # drawn a dot taller all the same: not tested on paper
+    assert codes(res) == []  # drawn a dot taller all the same: tested on paper (07/12), no note
 
 
 def test_a_native_inverted_run_is_one_esc_e_spaces_included():
@@ -144,14 +150,14 @@ def test_a_native_inverted_word_gets_esc_e_with_gs_b():
     assert not any(c.bold for c in row.cells if not c.invert)
     data = escpos.text_row(row, Emulator(load()))
     assert ESC + b"E\x01" + GS + b"B\x01" + b"9,00" in data and "F206" in codes(res)
-    assert any("ESC E under GS B" in m for m in said(res, "P301"))  # what paper has to show
+    assert no_p301(res)  # ESC E under GS B: tested on paper (07/12)
 
 
 def test_a_band_box_title_is_drawn_heavier():
     src = '::: {.box title="ON-CHAIN SUPPLY" title-style=band}\nbody\n:::\n'
     res, thin = build(src), build(src, overrides=OFF)
     assert white(drawn(res)[0].image) > white(drawn(thin)[0].image)  # bold already: a dot taller
-    assert "F206" not in codes(res) and untested(res)
+    assert "F206" not in codes(res) and no_p301(res)
 
 
 # --- tables -------------------------------------------------------------------------------------------------------
@@ -163,7 +169,7 @@ def test_header_invert_titles_are_drawn_heavier_without_a_note():
     src = BILL + "{style=header-invert}\n"
     res, thin = build(src), build(src, overrides=OFF)
     assert white(drawn(res)[0].image) > white(drawn(thin)[0].image)
-    assert codes(res) == ["P301"] and codes(thin) == []
+    assert codes(res) == [] and codes(thin) == []
 
 
 def test_an_inverted_row_prints_bold():
@@ -179,7 +185,7 @@ def test_an_inverted_word_in_a_table_cell_is_treated_as_in_a_paragraph():
     assert all(c.heavy and c.bold for c in row.cells if c.invert and c.ch.strip())
     assert not any(c.heavy for c in row.cells if not c.invert)
     assert said(res, "F206") == ["inverted text printed bold (1x on the table at line 1): ink fills thin white strokes"]
-    assert untested(res)
+    assert no_p301(res)
 
 
 def test_a_word_inverted_inside_an_inverted_row_shows_black_in_the_view():
@@ -303,11 +309,11 @@ def test_a_black_chat_bubble_drawn_as_an_image_is_heavy_too():
         assert heavy != chat.bubble_row(apply_overrides(load(), OFF), text, inverted=True).image, text
 
 
-def test_a_chat_job_with_a_black_bubble_says_f206_and_p301():
+def test_a_chat_job_with_a_black_bubble_says_f206_and_no_p301():
     res = chat.Ticket(load(), "bubbles").ticket("Fine.", question="T-7 ok")
-    assert "F206" in codes(res) and untested(res)
+    assert "F206" in codes(res) and no_p301(res)
     plain = chat.Ticket(load(), "plain").ticket("Fine.", question="T-7 ok")
-    assert "F206" not in codes(plain) and not untested(plain)
+    assert "F206" not in codes(plain) and no_p301(plain)
 
 
 def test_a_black_chat_bubble_still_reads_its_bold_markup():
@@ -336,7 +342,7 @@ def test_plain_small_text_in_an_inverted_box_prints_bold():
     assert box_of(res).image.height - box_of(thin).image.height <= 1  # BOX_ROOM under a descender grown a dot
     assert white(box_of(res).image) > white(box_of(thin).image) * 1.3
     assert said(res, "F206") == ["inverted text printed bold (1x on line 2): ink fills thin white strokes"]
-    assert untested(res) and "F206" not in codes(thin) and not untested(thin)
+    assert "F206" not in codes(thin) and no_p301(res, thin)
 
 
 def test_a_column_beside_a_qr_in_an_inverted_box_prints_bold_and_the_qr_keeps_its_tile():
@@ -355,7 +361,7 @@ def test_lists_headings_and_tables_in_an_inverted_box_print_bold():
         src = BOX.format(body)
         res, thin = build(src), build(src, overrides=OFF)
         assert white(box_of(res).image) > white(box_of(thin).image), body
-        assert untested(res), body
+        assert no_p301(res), body
 
 
 def test_a_word_inverted_inside_an_inverted_box_stays_black_and_thin():
@@ -381,7 +387,7 @@ def test_a_band_or_border_title_of_an_inverted_box_is_drawn_heavier():
         src = f'::: {{.box .invert title="SALE" title-style={how}}}\nPAID {{size=2x}}\n:::\n'  # 2x: as it was
         res, thin = build(src), build(src, overrides=OFF)
         assert white(box_of(res).image) > white(box_of(thin).image), how  # bold already: a dot taller
-        assert "F206" not in codes(res) and untested(res), how
+        assert "F206" not in codes(res) and no_p301(res), how
 
 
 def test_a_box_in_an_inverted_box_has_a_black_band_title_and_a_white_border_title():
@@ -389,15 +395,15 @@ def test_a_box_in_an_inverted_box_has_a_black_band_title_and_a_white_border_titl
         return f'::: {{.box .invert}}\n::: {{.box title="SALE" title-style={how}}}\nPAID {{size=2x}}\n:::\n:::\n'
 
     band, thin = build(inner("band")), build(inner("band"), overrides=OFF)
-    assert box_of(band).image == box_of(thin).image and not untested(band)  # its band white: the title black, thin
+    assert box_of(band).image == box_of(thin).image and no_p301(band)  # its band white: the title black, thin
     border, thin = build(inner("border")), build(inner("border"), overrides=OFF)
-    assert white(box_of(border).image) > white(box_of(thin).image) and untested(border)  # on the black: white
+    assert white(box_of(border).image) > white(box_of(thin).image) and no_p301(border)  # on the black: white
 
 
 def test_a_raster_font_in_an_inverted_box_takes_its_bold_face():
     res = build(FONT + BOX.format("Thanks {size=24px}"))
     assert said(res, "F206") == ["inverted text printed bold (24px on line 6): ink fills thin white strokes"]
-    assert "F204" not in codes(res) and not untested(res)  # a real bold face: R2-12 tested it on paper
+    assert "F204" not in codes(res) and no_p301(res)  # a real bold face: R2-12 tested it on paper
 
 
 def test_an_inverted_image_in_an_inverted_box_is_unchanged(tmp_path):
@@ -406,7 +412,7 @@ def test_an_inverted_image_in_an_inverted_box_is_unchanged(tmp_path):
     Image.new("RGB", (200, 60), "white").save(tmp_path / "logo.png")
     src = BOX.format("![](logo.png){width=half}")
     res, thin = build(src, base_dir=str(tmp_path)), build(src, base_dir=str(tmp_path), overrides=OFF)
-    assert box_of(res).image == box_of(thin).image and "F206" not in codes(res) and not untested(res)
+    assert box_of(res).image == box_of(thin).image and "F206" not in codes(res) and no_p301(res)
 
 
 # --- the paper strip ------------------------------------------------------------------------------------------------
@@ -414,5 +420,39 @@ def test_an_inverted_image_in_an_inverted_box_is_unchanged(tmp_path):
 
 def test_the_paper_strip_is_about_9_cm_and_only_notes_the_bold():
     res = build((ROOT / "docs" / "printers" / "strips" / "inverted-bold.bob.md").read_text(encoding="utf-8"))
-    assert set(codes(res)) == {"F206", "P301", "Q114"}  # Q114: the QR's white tile in the inverted box
+    assert set(codes(res)) == {"F206", "Q114"}  # Q114: the QR's white tile in the inverted box; no P301 (07/12)
     assert 80 <= preview.render(res.rows, res.profile).height * 25.4 / 203 <= 100  # mm
+
+
+# --- marked untested again ----------------------------------------------------------------------------------------
+
+
+def test_white_text_made_bold_marked_untested_again_says_p301(monkeypatch):
+    """The P301 path stays: marked untested again, every place white text is made bold says so, and only those."""
+    from bobina import features
+
+    monkeypatch.setitem(features.FEATURES["inverted-bold"], "tested_on_paper", False)
+    inner = '::: {{.box .invert}}\n::: {{.box title="SALE" title-style={}}}\nPAID {{size=2x}}\n:::\n:::\n'
+    made_bold = [
+        "ON-CHAIN SUPPLY {.invert .center}\n",  # the printer font at 1x
+        "**PAID** {.invert}\n",  # bold already: a dot taller
+        "Total [9,00]{.invert} now\n",  # native: ESC E under GS B
+        '::: {.box title="ON-CHAIN SUPPLY" title-style=band}\nbody\n:::\n',
+        BILL + "{style=header-invert}\n",
+        "| Item | Price |\n|---|---|\n| [T-7]{.invert} tea | 9,00 |\n",
+        BOX.format("texto normal pequeno"),
+        BOX.format("## Total"),
+        inner.format("border"),  # on the black: white
+    ]
+    for src in made_bold:
+        assert p301_bold(build(src)), src
+        assert not p301_bold(build(src, overrides=OFF)), src
+    kept = [
+        "BRS multichain {.invert .center size=2x}\n",  # 2x keeps its weight
+        inner.format("band"),  # its band white: the title black, thin
+        FONT + BOX.format("Thanks {size=24px}"),  # a real bold face: R2-12 tested it on paper
+    ]
+    for src in kept:
+        assert not p301_bold(build(src)), src
+    assert p301_bold(chat.Ticket(load(), "bubbles").ticket("Fine.", question="T-7 ok"))
+    assert not p301_bold(chat.Ticket(load(), "plain").ticket("Fine.", question="T-7 ok"))

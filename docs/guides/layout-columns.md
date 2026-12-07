@@ -34,7 +34,7 @@ Receipt 276712 · Series 4
 | a column | `width=auto` | the default: the columns without a width share what is left |
 | both | `valign=top` | where shorter content sits: `top` (the default), `middle` (or `center`), `bottom`; on the columns for all of them, on a column for that one |
 | the columns | `gap=1ch` | letters between columns (1 by default; `gap=0`) |
-| the columns | `rule=solid` | a line down the middle of each gap: `solid`, `dashed`, `dotted`; `thickness=3` dots (⚠ not tested on paper) |
+| the columns | `rule=solid` | a line down the middle of each gap: `solid`, `dashed`, `dotted`; `thickness=3` dots |
 | the columns | `wrap=nowrap` | the default: one row; the content squeezes into the columns |
 | the columns | `wrap=wrap` | a column that does not fit starts a new row, under the others (`L110`) |
 | the columns | `wrap=wrap-reverse` | the same, the new row above |

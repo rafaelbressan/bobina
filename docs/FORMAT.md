@@ -62,7 +62,7 @@ Every key is optional. Any other key is a **variable** available to the body (`s
 | `\| a \| b \|` tables | printer-font grid, bold titles and a rule (empty titles: none); one `{…}` under it: `style=plain\|receipt\|lines\|grid\|header-invert\|zebra\|bare`, `font=Terminus size=16px`, `.compact`, `orientation=`; `chart=line\|bar\|area\|sparkline` and `data=FILE`: [charts](guides/charts.md); a column's `{width=9ch prefix="R$ "}` ends its title cell: [guides/tables.md](guides/tables.md); a cell's or row's `{.invert}`, `span=all`: [table-cells](guides/table-cells.md); [receipts](guides/receipts.md); `bobina help table` |
 | `---` | divider (§3) |
 | `> quote` | `│ ` prefix |
-| `::: {.box}` … `:::`, `:::: {.columns}` | a frame ([layout](guides/layout.md); `corner=chamfer\|round\|pill` ⚠ not tested on paper); blocks side by side ([layout-columns](guides/layout-columns.md); `rule=solid` ⚠ not tested on paper; `orientation=vertical`) |
+| `::: {.box}` … `:::`, `:::: {.columns}` | a frame ([layout](guides/layout.md); `corner=chamfer\|round\|pill`); blocks side by side ([layout-columns](guides/layout-columns.md); `rule=solid` ⚠ not tested on paper; `orientation=vertical`) |
 | `![alt](photo.jpg){…}` | image (§6.5) |
 | `:fragile:`, `:wash-30:` … | an **icon**, 2 columns (`{size=3x}`: big); names and meanings: [guides/icons.md](guides/icons.md). Never from code or data; unknown: `M161` |
 | `<!-- comment -->` | ignored |
@@ -81,9 +81,9 @@ Pandoc syntax: `.class`, `key=value`, `key="quoted value"`. They go:
 |---|---|
 | `.left` `.center` `.right` `.justify` | alignment (justify spreads the spaces) |
 | `.bold` `.italic` `.underline` `.strike` | style for the whole block or span |
-| `.invert` | a block: a **continuous** white-on-black band (raster); a span: inverted words (native); a box: all black. Small: bold ([`F206`](guides/white-text.md) ⚠ not tested on paper) |
+| `.invert` | a block: a **continuous** white-on-black band (raster); a span: inverted words (native); a box: all black. Small: bold ([`F206`](guides/white-text.md)) |
 | `.flip` | upside down (native `ESC {`; raster when a row is not native) |
-| `.shade` | a block or span: grey text ([guide](guides/grey-text.md) ⚠ not tested on paper); a box or cell: grey behind |
+| `.shade` | a block or span: grey text ([guide](guides/grey-text.md)); a box or cell: grey behind |
 | `.mono` | monospace (the printer font already is) |
 | `.compact` | tables: do not stretch |
 | `.solid .dashed .dotted .double .wavy .cut` | divider line (`.cut`: scissors, a place to tear) |
@@ -120,7 +120,7 @@ Not found: Atkinson Hyperlegible (`F203`).
 Quality nudges, from the characters printed at each size:
 - below a font's **tested minimum** → `F201`; an **untested** font, strokes mostly 1 dot → `F202`;
 - a character that loses a stroke (`$` as `S`) → `F208`; uneven digits → `F209`; no bold face at that size: bold
-  a dot wider (`F210`, ⚠ not tested on paper); inverted text thinner than bold 20 px → `F204`;
+  a dot wider (`F210`); inverted text thinner than bold 20 px → `F204`;
 - a character the printer font lacks (emoji, `☐`) → that **line only** is raster (`F301`); in no font: a box (`F302`).
 
 **Other scripts** (Thai, Indic, Khmer, Myanmar, Ethiopic, CJK): once a document needs one, bobina

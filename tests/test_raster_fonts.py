@@ -173,9 +173,18 @@ def test_wide_letters_in_a_column_in_ch_are_said_without_bold():
     assert n.suggestion.startswith("its letters are wider than the font's 0: width=")
 
 
-def test_bold_drawn_a_dot_wider_is_not_tested_on_paper():
-    assert "P301" in [n.code for n in build("**Detalhe** {font=Terminus size=12px}\n").nudges]
+def test_bold_drawn_a_dot_wider_is_tested_on_paper():
+    assert "P301" not in [n.code for n in build("**Detalhe** {font=Terminus size=12px}\n").nudges]  # MTP-II, 07/12
     assert "P301" not in [n.code for n in build("**Detalhe** {font=Terminus size=14px}\n").nudges]
+
+
+def test_bold_drawn_a_dot_wider_marked_untested_again_says_p301(monkeypatch):
+    from bobina import features
+
+    monkeypatch.setitem(features.FEATURES["drawn-bold"], "tested_on_paper", False)
+    title = features.FEATURES["drawn-bold"]["title"]
+    assert any(title in n.message for n in build("**Detalhe** {font=Terminus size=12px}\n").nudges if n.code == "P301")
+    assert "P301" not in [n.code for n in build("**Detalhe** {font=Terminus size=14px}\n").nudges]  # its own bold
 
 
 # ------------------------------------------------------------------ strokes a small size loses, said
