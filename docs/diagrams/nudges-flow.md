@@ -236,6 +236,7 @@ from this list.
 | `L113` | note | rotate=90 on columns turns their picture: orientation=vertical lays them out along the roll |  |
 | `L114` | warning | turned columns: a block cut across its lines between two labels (read them together) |  |
 | `L115` | note | an empty box: only its frame prints |  |
+| `L118` | warning | a width, gap or length= that does not fit: the nearest that fits is used |  |
 
 ### Codes (QR, barcodes, Pix)
 

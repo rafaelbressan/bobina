@@ -1952,13 +1952,13 @@ class Layout:
             else:
                 w = self.object_width(given, line, BOX_WIDTH_HINT) or room
             if w > room:
-                self.n.add("M101", f"width={given}: wider than the {self.said_letters(room // cw)} letters there are, "
+                self.n.add("L118", f"width={given}: wider than the {self.said_letters(room // cw)} letters there are, "
                            "the box takes them",
                            line, "width=full, or less")  # fmt: skip
                 w = room
         least = _box_least(cw)
         if w // cw * cw < least:
-            self.n.add("M101", f"width={given}: a box needs {self.said_letters(least // cw)} letters "
+            self.n.add("L118", f"width={given}: a box needs {self.said_letters(least // cw)} letters "
                        f"({self.said_letters(4)} inside)", line, BOX_WIDTH_HINT)  # fmt: skip
         return max(least, w // cw * cw)
 
@@ -2386,7 +2386,7 @@ class Layout:
     def said_widths(self, asked: list, room: int, gap: int, a: Attrs, line: int, row: str,
                     content: bool = False) -> tuple[list[int], int]:  # fmt: skip
         """row_widths (the widths and the gap used), saying a gap with no room and widths asking for more letters
-        than there are (M101); `row` is what wrap=wrap would move a column to: a row, or a turned label. content:
+        than there are (L118); `row` is what wrap=wrap would move a column to: a row, or a turned label. content:
         the widths are what the content needs (length=auto), so the content is what asks for too much."""
         widths, g, need = self.row_widths(asked, room, gap)
         n = len(asked)
@@ -2394,20 +2394,20 @@ class Layout:
         if g < gap:
             one = f"{L(1)} letter{'s' if L(1) != 1 else ''}"
             said = f"gap={a.kv['gap']}" if "gap" in a.kv else f"the gap ({one}, the default)"
-            self.n.add("M101", f"{said}: no room for it between {n} columns in {L(room)} letters, {L(g)} used", line,
+            self.n.add("L118", f"{said}: no room for it between {n} columns in {L(room)} letters, {L(g)} used", line,
                        "a smaller gap=, or fewer columns")  # fmt: skip
         part = sum(w for w in asked if isinstance(w, float))
         if need + g * (n - 1) > room and content and part > 1:
-            self.n.add("M101", f"the columns' % widths add up to {part:.0%}, more than the label: each narrowed to "
+            self.n.add("L118", f"the columns' % widths add up to {part:.0%}, more than the label: each narrowed to "
                        f"{' + '.join(str(L(w)) for w in widths)}", line, "smaller % widths: 100% at most")  # fmt: skip
         elif need + g * (n - 1) > room and content:
-            self.n.add("M101", f"the columns' content needs {L(need + g * (n - 1))} letters, more than the "
+            self.n.add("L118", f"the columns' content needs {L(need + g * (n - 1))} letters, more than the "
                        f"{TURNED_MOST_MM} mm ({L(room)} letters) a label can have: each narrowed to "
                        f"{' + '.join(str(L(w)) for w in widths)}", line, "less text or smaller sizes"
                        + ("" if self.wrapping else ", or wrap=wrap for a label of its own"))  # fmt: skip
         elif need + g * (n - 1) > room and any(w is not None for w in asked):
             move = "" if self.wrapping else f", or wrap=wrap to move a column that does not fit to a new {row}"
-            self.n.add("M101", f"the columns' widths ask for {L(need + g * (n - 1))} of the {L(room)} letters: each "
+            self.n.add("L118", f"the columns' widths ask for {L(need + g * (n - 1))} of the {L(room)} letters: each "
                        f"narrowed to {' + '.join(str(L(w)) for w in widths)}", line,
                        "smaller width=" + move)  # fmt: skip
         return widths, g
@@ -2457,7 +2457,12 @@ class Layout:
                 keep, darks = keep + _moved(k, x, y), darks + _moved(dk, x, y)
             views.append(Column(rows, w * cw, x // cw, max(0, y), va))
             x += (w + g) * cw
-        ruled = self.draw_rules(full, views, rule, line, top, tall)  # as tall as the columns' ink, not its leading
+        if rule:  # as tall as the row's lines, ascender to descender (not their ink: one short line read as ":")
+            boxes = [(max(0, y), y + im.height - self.trailing_gap(rows))
+                     for (rows, im, _, h, _), y in zip(parts, ys, strict=True) if h]  # fmt: skip
+            above, foot = min(top, *(b[0] for b in boxes)), max(top + tall, *(b[1] for b in boxes))
+            top, tall = above, min(foot, height) - above
+        ruled = self.draw_rules(full, views, rule, line, top, tall)
         full = self.draw_bars(full, indent, 0)
         marks = {u for rows, *_ in parts for r in rows if isinstance(r, BitmapRow) for u in r.untested} | {"columns"}
         marks |= {"column-rules"} if ruled else set()
@@ -2466,6 +2471,14 @@ class Layout:
         spans = tuple((y + a, y + b, k) for (*_, codes), y in zip(parts, ys, strict=True) for a, b, k in codes)
         return [BitmapRow(_bw(full), line, "columns", untested=tuple(sorted(marks)), columns=view, code_spans=spans,
                           keep=keep, dark=darks), *raws]  # fmt: skip
+
+    def trailing_gap(self, rows: list) -> int:
+        """The leading after the last line of a column's rows (the dots below its descender), 0 when it does not end
+        in a line of the printer font."""
+        last = rows[-1] if rows else None
+        if isinstance(last, TextRow):
+            return self.em.row_height(last) - self.em.ch * last.height()
+        return 0
 
     def column_part(self, col: Div, w: int, length: int | None = None) -> tuple:
         """A column laid out `w` letters wide (laid_column) and drawn: (rows, raw rows, pictures, its image or None
@@ -2577,8 +2590,8 @@ class Layout:
 
     def label_length(self, a: Attrs, line: int) -> int | None:
         """length= of turned columns, in dots along the roll: 72mm (the default, 575 dots at 203 dpi), 7.2cm, 480 or
-        480dots (dots), or None for auto. Never shorter than a letter, never longer than TURNED_MOST_MM (M101 says
-        what is used)."""
+        480dots (dots), or None for auto. Never shorter than a letter, never longer than TURNED_MOST_MM (L118 says
+        what is used; M101 a value it cannot read)."""
         default = self.p.mm_to_dots(TURNED_LENGTH_MM)
         given = a.kv.get("length")
         if given is None:
@@ -2595,11 +2608,15 @@ class Layout:
             n, unit = float(m.group(1)), m.group(2)
             dots = self.p.mm_to_dots(n * 10 if unit == "cm" else n) if unit in ("mm", "cm") else int(n)
         most = self.p.mm_to_dots(TURNED_MOST_MM)
-        if dots < self.p.cell[0]:  # unreadable, or not even a letter long
-            self.n.add("M101", f"length={given}: {TURNED_LENGTH_MM} mm used", line, LENGTH_HINT)
+        if not m:
+            self.n.add("M101", not_a_value("length", given, f"{TURNED_LENGTH_MM} mm, the default"), line, LENGTH_HINT)
+            return default
+        if dots < self.p.cell[0]:  # not even a letter long
+            self.n.add("L118", f"length={given} is shorter than a letter: {TURNED_LENGTH_MM} mm used", line,
+                       LENGTH_HINT)  # fmt: skip
             return default
         if dots > most:
-            self.n.add("M101", f"length={given}: longer than {TURNED_MOST_MM} mm, {TURNED_MOST_MM} mm used", line,
+            self.n.add("L118", f"length={given} is longer than {TURNED_MOST_MM} mm: {TURNED_MOST_MM} mm used", line,
                        "a shorter length=")  # fmt: skip
             return most
         return dots
@@ -4624,6 +4641,7 @@ class Layout:
         """style=header-invert: the titles white on one continuous black band, as wide as the table."""
         m = int(self.p.get("raster.invert_margin_dots", 4))
         im = self.table_canvas(head, geo, m, m)
+        self.off_edges(im, head, geo, m, every=True)
         box = (max(0, geo.x0 - m), 0, min(geo.width, geo.x0 + geo.inner + m), im.height)
         im.paste(ImageOps.invert(im.crop(box)), box[:2])
         return _bw(im)
@@ -4633,12 +4651,74 @@ class Layout:
         above and below the row, as a title band has), then the grey dots of zebra and .shade behind the text."""
         m = int(self.p.get("raster.invert_margin_dots", 4)) if any(b[0] for b in self.line_boxes(lines, geo)) else 0
         im = self.table_canvas(lines, geo, m, m)
+        self.off_edges(im, lines, geo, m)
         boxes = self.line_boxes(lines, geo, m, im.height)
         _invert_boxes(im, boxes, im.height)
         im = _bw(im)
         if zebra:  # the style's row: as wide as the table's text
             im = imaging.shade(im, (geo.x0, 0, geo.x0 + geo.inner, im.height))
         return _shade_boxes(im, boxes, im.height)
+
+    def off_edges(self, im: Image.Image, lines: list[_TLine], geo: _Geo, top: int, every: bool = False) -> None:
+        """Inverted text at the paper's edge moved in (on the canvas, before it is inverted; moved_in), so that its
+        black box, which cannot grow past the paper, keeps a margin there as on its other side: each inverted cell
+        and each cell of an inverted row (`every`: each cell, a title band). The lines of a cell in its box move
+        alike, every one of them: as little as the one that may move least, so that they keep their alignment."""
+        moves = []
+        for i, ln in enumerate(lines):
+            whole = every or _marks_of(ln).row_invert
+            moves += [(i, s, seg, self.moved_in(ln, s, geo, whole), not (whole or ln.hug))
+                      for s, seg in zip(ln.slots, ln.segs, strict=False)
+                      if (whole or s.invert) and "".join(c.ch for c in seg).strip()]  # fmt: skip
+        common: dict[int, int] = {}  # a boxed cell's lines (moved_in: centred in its box), by its first column
+        for _, s, _, d, boxed in moves:
+            if boxed and d and abs(d) <= abs(common.get(s.first, d)):
+                common[s.first] = d
+        for i, s, seg, d, boxed in moves:
+            d = common.get(s.first, 0) if boxed else d
+            if not d:
+                continue
+            lo, hi = self.drawn_at(lines[i], s, seg, geo)
+            y0 = top + i * geo.ink.line_h
+            piece = im.crop((lo, y0, hi, y0 + geo.ink.line_h))
+            im.paste(255, (lo, y0, hi, y0 + geo.ink.line_h))
+            im.paste(piece, (lo + d, y0))
+
+    def moved_in(self, ln: _TLine, s: _Slot, geo: _Geo, whole: bool = False) -> int:
+        """How far an inverted cell's text moves away from the paper's edge (dots, + to the right; 0: it does not) to
+        have raster.invert_margin_dots of black there: a pair's box hugs its text and moves with it; a cell's box
+        stays on its columns, the text centred in the room it has (as much black on both sides); in a row's band
+        (`whole`) no further than half the space between two columns. A grid's room and border are its margin."""
+        seg = ln.segs[ln.slots.index(s)]
+        if geo.style == "grid" or not "".join(c.ch for c in seg).strip():
+            return 0
+        lo, hi = self.drawn_at(ln, s, seg, geo)
+        d = _off_edge(lo, hi, geo.width, int(self.p.get("raster.invert_margin_dots", 4)))
+        if not d or (ln.hug and not whole):
+            return d
+        if whole:
+            most = geo.ink.dots(1) // 2
+            return max(-most, min(most, d))
+        b0, b1 = self.cell_box(ln, s, geo)
+        inner, outer = (lo - b0, geo.width - hi) if d < 0 else (b1 - hi, lo)
+        step = min(abs(d), max(0, (inner - outer) // 2))
+        return -step if d < 0 else step
+
+    def cell_box(self, ln: _TLine, s: _Slot, geo: _Geo) -> tuple[int, int]:
+        """A marked cell's box on its columns (mark_boxes): from the middle of the space before it to the middle of
+        the space after it; at the table's sides a little past them, in a grid to its border (not cut to the
+        canvas)."""
+        ink, widths = geo.ink, ln.widths or geo.widths
+        x, edge = geo.x0 + geo.pad, geo.pad if geo.style == "grid" else int(self.p.get("raster.invert_margin_dots", 4))
+
+        def side(at: int, inside: bool, outer: int) -> int:  # at: a column boundary in units, past the gap or not
+            if not inside:
+                return outer
+            return x + ink.dots(at - 1) + (ink.dots(at) - ink.dots(at - 1)) // 2
+
+        start = sum(widths[: s.first]) + s.first
+        end = sum(widths[: s.last + 1]) + s.last + 1
+        return side(start, s.first > 0, x - edge), side(end, s.last < len(widths) - 1, x + geo.inner + edge)
 
     def line_boxes(self, lines: list[_TLine], geo: _Geo, m: int = 0, height: int = 0) -> list[tuple]:
         """mark_boxes for each line of a row, over the dots of that line (the first from the top, the last to
@@ -4654,21 +4734,11 @@ class Layout:
         table's sides, a little past them; in a grid, to its border). An inverted row inverts every cell once."""
         if not lines:
             return []
-        ink = geo.ink
         x, edge = geo.x0 + geo.pad, geo.pad if geo.style == "grid" else int(self.p.get("raster.invert_margin_dots", 4))
-        widths = lines[0].widths or geo.widths
-        last = len(widths) - 1
-
-        def side(at: int, inside: bool, outer: int) -> int:  # at: a column boundary in units, past the gap or not
-            if not inside:
-                return outer
-            return x + ink.dots(at - 1) + (ink.dots(at) - ink.dots(at - 1)) // 2
+        mk = _marks_of(lines[0])
 
         def box(s: _Slot) -> tuple[int, int]:
-            start = sum(widths[: s.first]) + s.first
-            end = sum(widths[: s.last + 1]) + s.last + 1
-            lo = side(start, s.first > 0, x - edge)
-            hi = side(end, s.last < last, x + geo.inner + edge)
+            lo, hi = self.cell_box(lines[0], s, geo)
             return max(0, lo), min(geo.width, hi)
 
         def hugged(s: _Slot) -> tuple[int, int] | None:  # a row of a table of pairs: around the text, none if blank
@@ -4676,11 +4746,11 @@ class Layout:
             if not "".join(c.ch for c in seg).strip():
                 return None
             lo, hi = self.drawn_at(lines[0], s, seg, geo)
-            return max(0, lo - edge), min(geo.width, hi + edge)
+            d = self.moved_in(lines[0], s, geo, mk.row_invert) if s.invert or mk.row_invert else 0  # off_edges
+            return max(0, lo + d - edge), min(geo.width, hi + d + edge)
 
         place = hugged if lines[0].hug else box
         whole = (max(0, x - edge), min(geo.width, x + geo.inner + edge))
-        mk = _marks_of(lines[0])
         cells = [(True, place(s)) for s in mk.inverted] + [(False, place(s)) for s in mk.shaded]
         return [*([(True, whole)] if mk.row_invert else []), *([(False, whole)] if mk.row_shade else []),
                 *((k, b) for k, b in cells if b)]  # fmt: skip
@@ -4824,7 +4894,7 @@ class Layout:
         row_h = sum(p.height for p in drawn[0]) if drawn else ink.line_h
         avail = min(self.object_width(t.attrs.kv.get("width"), self.said_at(t, "width=")) or self.W, self.W)
         if avail < top_h + row_h:  # not even the header and one row across: the paper's width instead
-            self.n.add("M101", f"width={t.attrs.kv.get('width')}: too narrow for a turned table",
+            self.n.add("L118", f"width={t.attrs.kv.get('width')}: too narrow for a turned table",
                        self.said_at(t, "width="), "the paper's width is used")  # fmt: skip
             avail = self.W
         chunks: list[list[int]] = [[]]
@@ -5097,6 +5167,14 @@ def _kind(lines: list[_TLine], zebra: bool = False) -> str:
     if zebra or mk.row_shade or any(_marks_of(ln).shaded for ln in lines):
         words.append("zebra")
     return " ".join(words) or "drawn"
+
+
+def _off_edge(lo: int, hi: int, width: int, edge: int) -> int:
+    """How far text from `lo` to `hi` moves (dots, + to the right) to stay `edge` dots inside a canvas `width` wide:
+    0 when it already does, or is too wide to."""
+    if hi - lo > width - 2 * edge:
+        return 0
+    return max(0, edge - lo) or min(0, width - edge - hi)
 
 
 def _invert_boxes(im: Image.Image, boxes: list, bottom: int) -> None:

@@ -64,7 +64,7 @@ FEATURES = {
         "tested_on_paper": True,
         "evidence": "MTP-II, 07/12 (printed 06/12): solid rules between three columns (a card-machine header), a "
         "dashed rule beside two lines and a turned label's rule across, as the preview; a dotted rule beside a "
-        "single line is only a few dots tall and reads as a colon",
+        "single line was only a few dots tall and read as a colon: a rule is now as tall as the row's lines",
     },
     "turned-columns": {
         "title": "turned columns (:::: {.columns orientation=vertical}): a label along the roll, read sideways",

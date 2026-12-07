@@ -62,7 +62,7 @@ Every key is optional. Any other key is a **variable** available to the body (`s
 | `\| a \| b \|` tables | printer-font grid, bold titles and a rule (empty titles: none); one `{…}` under it: `style=plain\|receipt\|lines\|grid\|header-invert\|zebra\|bare`, `font=Terminus size=16px`, `.compact`, `orientation=`; `chart=line\|bar\|area\|sparkline` and `data=FILE`: [charts](guides/charts.md); a column's `{width=9ch prefix="R$ "}` ends its title cell: [guides/tables.md](guides/tables.md); a cell's or row's `{.invert}`, `span=all`: [table-cells](guides/table-cells.md); [receipts](guides/receipts.md); `bobina help table` |
 | `---` | divider (§3) |
 | `> quote` | `│ ` prefix |
-| `::: {.box}` … `:::`, `:::: {.columns}` | a frame ([layout](guides/layout.md); `corner=chamfer\|round\|pill`); blocks side by side ([layout-columns](guides/layout-columns.md); `rule=solid` ⚠ not tested on paper; `orientation=vertical`) |
+| `::: {.box}` … `:::`, `:::: {.columns}` | a frame ([layout](guides/layout.md); `corner=chamfer\|round\|pill`); blocks side by side ([layout-columns](guides/layout-columns.md); `rule=solid`; `orientation=vertical`) |
 | `![alt](photo.jpg){…}` | image (§6.5) |
 | `:fragile:`, `:wash-30:` … | an **icon**, 2 columns (`{size=3x}`: big); names and meanings: [guides/icons.md](guides/icons.md). Never from code or data; unknown: `M161` |
 | `<!-- comment -->` | ignored |
@@ -492,14 +492,14 @@ Nudges:
 | `Q114` | note | code in an inverted box: black on white |
 | `Q115` | warning | … its margin short, or reversed |
 | `Q116` | warning | EAN/UPC check digit wrong: printed right |
-| `L101` | warning | word longer than the line was split |
+| `L101` | warning | long word split |
 | `L102` | note | long print |
-| `L103` | warning | preformatted line wrapped to the paper |
-| `L104` | warning | rotated block cropped to the paper |
-| `L105` | warning | nothing printable: every block was skipped |
+| `L103` | warning | long preformatted line wrapped |
+| `L104` | warning | rotated block cropped |
+| `L105` | warning | nothing printable: all skipped |
 | `L106` | note | table turned vertical |
-| `L107` | warning | table columns narrowed to fit the paper |
-| `L108` | note | the width each table column got (`check` only) |
+| `L107` | warning | table columns narrowed to fit |
+| `L108` | note | each table column's width (`check` only) |
 | `L109` | warning | box title cut (…) |
 | `L110` | note | a column that did not fit moved to a new row |
 | `L111` | warning | no room for a box or columns: printed without them |
@@ -507,6 +507,7 @@ Nudges:
 | `L113` | note | `rotate=90` on columns: `orientation=vertical` meant? |
 | `L114` | warning | turned label: a block cut across its lines |
 | `L115` | note | an empty box: only its frame |
+| `L118` | warning | a width, gap or `length=` out of range |
 | `I101` | warning | image not found, unreadable or unsupported |
 | `I102` | note | image downscaled to the paper width |
 | `I103` | warning | network image skipped (`--allow-net` if trusted) |

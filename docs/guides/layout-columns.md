@@ -34,7 +34,7 @@ Receipt 276712 · Series 4
 | a column | `width=auto` | the default: the columns without a width share what is left |
 | both | `valign=top` | where shorter content sits: `top` (the default), `middle` (or `center`), `bottom`; on the columns for all of them, on a column for that one |
 | the columns | `gap=1ch` | letters between columns (1 by default; `gap=0`) |
-| the columns | `rule=solid` | a line down the middle of each gap: `solid`, `dashed`, `dotted`; `thickness=3` dots |
+| the columns | `rule=solid` | a line down the middle of each gap, as tall as the row's lines: `solid`, `dashed`, `dotted`; `thickness=3` dots |
 | the columns | `wrap=nowrap` | the default: one row; the content squeezes into the columns |
 | the columns | `wrap=wrap` | a column that does not fit starts a new row, under the others (`L110`) |
 | the columns | `wrap=wrap-reverse` | the same, the new row above |
@@ -93,6 +93,6 @@ bobina prints anyway and says what to fix (`bobina check FILE` shows the list wi
 |---|---|---|
 | `M101` | fewer colons closed the columns | `this ::: closes the :::: {.columns} of line 1` → `to close the columns write ::::; to open another column write ::: {.column}` |
 | `M101` | text outside every column | `the text is inside :::: {.columns} but outside any column` |
-| `M101` | widths too wide, `wrap=nowrap` | `the columns' widths ask for 41 of the 32 letters: each narrowed to 16 + 15` |
+| `L118` | widths too wide, `wrap=nowrap` | `the columns' widths ask for 41 of the 32 letters: each narrowed to 16 + 15` |
 | `L110` | `wrap=wrap` moved a column | `column 2 does not fit beside column 1 (the widths ask for 41 of the 32 letters)` |
 | `L111` | no letter left for them (deep in boxes, quotes, lists) | `no room for columns here: what they hold prints one under the other` |

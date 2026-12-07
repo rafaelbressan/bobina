@@ -166,6 +166,11 @@ FIX = {
         "Put what the box frames between its ::: lines. For an empty frame to write in by hand, give it room: a line "
         "of only &nbsp; is an empty line, one per line of room."
     ),
+    "L118": (
+        "Ask for what fits: a smaller width= or % widths (100% at most), a smaller gap= or fewer columns, a box at "
+        "least 6 letters wide, a length= from a letter to 300 mm. With wrap=wrap a column that does not fit moves "
+        "to a new row instead."
+    ),
     "L113": (
         "Nothing to fix if you want the picture turned. For a label read sideways, write orientation=vertical on "
         "the columns instead of rotate=: they are laid out along the roll, length= long (72 mm by default)."
