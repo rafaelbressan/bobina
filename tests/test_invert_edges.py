@@ -80,3 +80,13 @@ def test_only_the_inverted_text_moves_in():
     im = drawn(build(PAIRS + "| TOTAL | 96,80 {.invert} |\n")).image.convert("1")
     box = im.crop((0, 0, W // 2, im.height)).point(lambda v: 255 - v).getbbox()
     assert box and box[0] <= 2  # the label stays at the paper's left edge
+
+
+def test_the_lines_of_an_inverted_cell_move_alike():
+    res = build("| Item | Qty | Price |\n|---|--:|--:|\n| VERYLONGUNBROKENITEMNAMEXXXXXXXXX {.invert} | 1 | 1,00 |\n")
+    im = drawn(res).image.convert("1")
+    ((lo, hi, _, _),) = boxes(im)
+    half = im.height // 2
+    starts = [min(x for x in range(lo, hi) for y in range(y0, y1) if im.getpixel((x, y)) != 0)
+              for y0, y1 in ((2, half), (half, im.height - 2))]  # fmt: skip
+    assert starts[0] == starts[1] and starts[0] - lo >= 2  # the two lines start at one place, in from the edge

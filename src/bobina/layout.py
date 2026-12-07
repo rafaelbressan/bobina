@@ -4654,16 +4654,24 @@ class Layout:
     def off_edges(self, im: Image.Image, lines: list[_TLine], geo: _Geo, top: int, every: bool = False) -> None:
         """Inverted text at the paper's edge moved in (on the canvas, before it is inverted; moved_in), so that its
         black box, which cannot grow past the paper, keeps a margin there as on its other side: each inverted cell
-        and each cell of an inverted row (`every`: each cell, a title band)."""
+        and each cell of an inverted row (`every`: each cell, a title band). The lines of a cell in its box move
+        alike: as little as the one that may move least."""
+        moves = []
         for i, ln in enumerate(lines):
             whole = every or _marks_of(ln).row_invert
-            y0, y1 = top + i * geo.ink.line_h, top + (i + 1) * geo.ink.line_h
-            for s, seg in zip(ln.slots, ln.segs, strict=False):
-                if (whole or s.invert) and (d := self.moved_in(ln, s, geo, whole)):
-                    lo, hi = self.drawn_at(ln, s, seg, geo)
-                    piece = im.crop((lo, y0, hi, y1))
-                    im.paste(255, (lo, y0, hi, y1))
-                    im.paste(piece, (lo + d, y0))
+            moves += [(i, s, seg, d) for s, seg in zip(ln.slots, ln.segs, strict=False)
+                      if (whole or s.invert) and (d := self.moved_in(ln, s, geo, whole))]  # fmt: skip
+        least: dict[int, int] = {}
+        for _, s, _, d in moves:
+            least[s.first] = min(least.get(s.first, abs(d)), abs(d))
+        for i, s, seg, d in moves:
+            lo, hi = self.drawn_at(lines[i], s, seg, geo)
+            boxed = not (every or lines[i].hug or _marks_of(lines[i]).row_invert)  # moved_in: centred in its box
+            d = (least[s.first] if d > 0 else -least[s.first]) if boxed else d
+            y0 = top + i * geo.ink.line_h
+            piece = im.crop((lo, y0, hi, y0 + geo.ink.line_h))
+            im.paste(255, (lo, y0, hi, y0 + geo.ink.line_h))
+            im.paste(piece, (lo + d, y0))
 
     def moved_in(self, ln: _TLine, s: _Slot, geo: _Geo, whole: bool = False) -> int:
         """How far an inverted cell's text moves away from the paper's edge (dots, + to the right; 0: it does not) to
