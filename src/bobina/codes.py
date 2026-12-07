@@ -72,11 +72,14 @@ def checked(kind: str, data: str) -> tuple[str, str | None]:
         right = check_digit(data[:n])
         if len(data) == n + 1 and data[-1] != right:
             return data[:n] + right, right
+    elif kind == "itf" and len(data) % 2:  # digits go in pairs: a 0 in front, as the preview's encoder draws it
+        return "0" + data, None
     elif kind == "code39":
         bad = next((c for c in data if c.upper() not in CODE39), None)
         if bad is not None:
             raise ContentError(f"code39 cannot hold '{bad}': it takes A-Z, 0-9, space and - . $ / + %",
                                "code128 holds any ASCII text")  # fmt: skip
+        return data.upper(), None
     elif kind == "codabar":
         inner = data[1:-1] if len(data) > 1 and data[0] in "ABCD" and data[-1] in "ABCD" else data
         bad = next((c for c in inner if c not in CODABAR), None)

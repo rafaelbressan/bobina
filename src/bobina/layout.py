@@ -3129,10 +3129,27 @@ class Layout:
         whether a text encodes), how many were given, and what to do (`more`: another setting that holds more)."""
         from . import codes
 
-        n = codes.holds(fits, data)
         setting = f" ({given})" if given else ""
+        if fits(data):  # it holds this content: something else failed (a setting the code cannot take)
+            self.n.add("Q109", f"a {name}{setting} could not be drawn with these settings: not printed", line,
+                       "check module=, columns= and ratio=")  # fmt: skip
+            return
+        n = codes.holds(fits, data)
         what = ", ".join(x for x in (f"cut about {len(data) - n}", more, "or split it in two codes") if x)
         self.n.add("Q109", f"a {name}{setting} holds about {n} characters like these; this has {len(data)}", line, what)
+
+    def whole(self, attrs, key: str, default: int, lo: int, line: int) -> int:
+        """A whole-number attribute of a code (columns=, ratio=): `default` when absent, or not a whole number of at
+        least `lo` (M101 says so)."""
+        given = attrs.kv.get(key)
+        try:
+            n = int(str(given).strip()) if given is not None else default
+            if n < lo:
+                raise ValueError
+        except ValueError:
+            self.n.add("M101", not_a_value(key, given, f"{default}, the default"), line, f"a whole number from {lo}")
+            n = default
+        return n
 
     def turned_rects(self, keep, size: tuple[int, int], ang: float, line: int) -> tuple:
         """Code tiles (BitmapRow.keep) turned with their block; at a slant they are lost: inside an inverted box the
@@ -3264,6 +3281,12 @@ class Layout:
         except codes.ContentError as e:
             self.n.add("Q109", str(e), f.line, e.hint)
             return []
+        if kind == "code39" and data != written:  # the printer's Code 39 has capitals only (the preview drew them)
+            self.n.add("Q109", f"code39 holds capitals only: printed '{codes.shown(data)}'", f.line,
+                       "write it in capitals, or code128 for lower case")  # fmt: skip
+        if kind == "itf" and data != written:  # the printer rejects an odd count; the preview padded it
+            self.n.add("Q109", f"itf takes an even number of digits: printed '{codes.shown(data)}'", f.line,
+                       "write the 0 in front yourself, or add a digit")  # fmt: skip
         if right:  # printed with the right digit (the firmware would put its own): the code is what the preview shows
             self.n.add("Q116", f"{kind} {written}: check digit is {right}, not {written[-1]}: printed {data}", f.line,
                        f"correct the last digit, or write the first {len(data) - 1} and bobina adds it")  # fmt: skip
@@ -3274,10 +3297,10 @@ class Layout:
             if "no preview encoder" in str(e):
                 self.n.add("Q105", f"{kind}: preview shows a placeholder", f.line)
             else:
-                self.n.add("Q109", f"{kind} cannot hold '{data[:24]}'", f.line, "code128 holds any ASCII text")
+                self.n.add("Q109", f"{kind} cannot hold '{codes.shown(data)}'", f.line, "code128 holds any ASCII text")
                 return []
         except Exception:  # noqa: BLE001 - python-barcode raises various errors for bad input: never its words
-            self.n.add("Q109", f"{kind} cannot hold '{data[:24]}'", f.line, "code128 holds any ASCII text")
+            self.n.add("Q109", f"{kind} cannot hold '{codes.shown(data)}'", f.line, "code128 holds any ASCII text")
             return []
         units = len(pattern) if pattern else 0
         if units and target and orientation != "vertical":
@@ -3396,12 +3419,12 @@ class Layout:
             self.n.add("Q101", f"datamatrix module {mod} in raster", f.line, "use module=4")
         align = self.object_align(f.attrs)
         target = self.object_width(f.attrs.kv.get("width"), f.line)
+        ratio, cols = (self.whole(f.attrs, k, n, lo, f.line) for k, n, lo in (("ratio", 3, 2), ("columns", 4, 1)))
 
         def draw(m):  # in an inverted box without a margin of its own: code_tile gives it one
             if kind == "datamatrix":
                 return imaging.datamatrix_image(data, m, 0 if self.dark else 2)
-            return imaging.pdf417_image(data, m, int(f.attrs.kv.get("ratio", 3)), int(f.attrs.kv.get("columns", 4)),
-                                        0 if self.dark else 4)  # fmt: skip
+            return imaging.pdf417_image(data, m, ratio, cols, 0 if self.dark else 4)
 
         side = 4  # modules of white beside it in an inverted box (code_tile)
         try:
@@ -3442,8 +3465,7 @@ class Layout:
             if kind == "datamatrix":
                 self.too_much(name, data, lambda t: _encodes(imaging.datamatrix_image, t, 1), f.line)
             else:
-                cols = int(f.attrs.kv.get("columns", 4))
-                self.too_much(name, data, lambda t: _encodes(imaging.pdf417_image, t, 1, 3, cols), f.line,
+                self.too_much(name, data, lambda t: _encodes(imaging.pdf417_image, t, 1, ratio, cols), f.line,
                               f"columns={cols}", "more columns= (wider)")  # fmt: skip
             return []
         if im.width > self.W:  # a smaller module, down to 2; never cut: a cut code does not scan

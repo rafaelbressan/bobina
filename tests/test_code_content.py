@@ -137,3 +137,27 @@ def test_characters_a_barcode_cannot_hold_are_said_not_dropped_silently():
 def test_long_content_is_quoted_short():
     (n,) = said(build(fence("barcode", "1" * 40, "type=ean13")), "Q109")
     assert "has 40" in n.message and "1" * 30 not in n.message
+
+
+@pytest.mark.parametrize("attrs", ["columns=abc", "ratio=x", "columns=0"])
+def test_a_pdf417_setting_that_is_not_a_number_is_said_and_the_code_prints(attrs):
+    res = build(fence("pdf417", "hello", attrs))
+    (n,) = [n for n in said(res, "M101") if attrs.split("=")[0] in n.message]
+    assert "is not a value it takes" in n.message
+    assert pictures(res, "pdf417") and not said(res, "Q109")
+
+
+def test_lower_case_code39_prints_in_capitals_and_says_so():
+    res = build(fence("barcode", "abc-1", "type=code39"))
+    (n,) = said(res, "Q109")
+    assert "capitals" in n.message and "ABC-1" in n.message
+    (row,) = bars(res)
+    assert row.data == "ABC-1"  # the printer's Code 39 has no lower case: the bytes say what the preview shows
+
+
+def test_itf_with_an_odd_count_of_digits_gets_a_0_in_front_and_says_so():
+    res = build(fence("barcode", "12345", "type=itf"))
+    (n,) = said(res, "Q109")
+    assert "even number" in n.message and "012345" in n.message
+    (row,) = bars(res)
+    assert row.data == "012345"
