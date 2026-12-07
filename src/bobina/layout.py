@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import contextlib
+import copy
 import functools
 import itertools
 import math
@@ -12,7 +13,7 @@ from dataclasses import dataclass, field, replace
 
 from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageOps
 
-from . import charts, icons, imaging, preview, rasterfont, scriptfonts, sources
+from . import charts, emulator, icons, imaging, preview, rasterfont, scriptfonts, sources
 from .emulator import CHECKBOX, Emulator
 from .model import CELL_BREAK, Attrs, Div, Divider, Document, Fence, Heading, ListBlock, Paragraph, Quote, Run, Table
 from .model import Image as ImageBlock
@@ -103,8 +104,8 @@ BOX_ROOM = 10  # dots of paper between a box's frame and what it holds, above an
 BOX_MIN_SIDE = 6  # … and beside it: the frame and this room take whole letters, so the text keeps the paper's grid
 COLUMN_CH_RE = re.compile(r"(\d+(?:\.\d+)?)ch")  # width=7ch at the end of a title cell; other units: object_width
 COLUMN_WIDTH_HINT = "auto, 7ch, 20mm, 30% (of the text room) or dots (96); the column shares what is left (auto)"
-# a number, never cut (text_block): digits with . , : / between them, a currency sign or code glued before them
-NUMBER_RE = re.compile(r"(?:[A-Z]{0,3}[$€£¥₹₩₽¢])?[-+−]?\d+(?:[.,:/]\d+)*%?")
+# a number, never cut (text_block): digits with . , : / between them, a currency sign or code glued to them
+NUMBER_RE = re.compile(r"(?:[A-Z]{0,3}[$€£¥₹₩₽¢])?[-+−]?\d+(?:[.,:/]\d+)*%?(?:[$€£¥₹₩₽¢]|[A-Z]{3})?")
 ICON_SPLIT = f"([{chr(icons.PUA)}-\U0010fffd])"  # one icon character, kept by re.split
 
 
@@ -519,7 +520,7 @@ class Layout:
         reach wrap_words in pieces). mid False: every cut fell next to a sign (Wiśniewska-|Kowalczyk), no letter was
         cut: not said, only counted (cut_words: char_divider's lines)."""
         self.cut_words += 1
-        if NUMBER_RE.fullmatch(word.strip("()[]:;!?\"'")):
+        if NUMBER_RE.fullmatch(word.strip("()[]:;!?\"'.,")):
             self.cut_numbers.append(word)
         if not mid:
             return
@@ -549,6 +550,10 @@ class Layout:
         if any(c.scale for c in cells):  # after the reasons that are said (a glyph the printer lacks: F301)
             return "sizes"
         return "icon" if icon else ""
+
+    def missing(self, ch: str) -> bool:
+        """A letter that prints as a box: neither the printer's font nor any font bobina draws with has it."""
+        return not self.p.native_glyph(ch) and not self.em.has_glyph(ch) and not emulator.script_font(ch)
 
     def drawn_whole(self, runs) -> str:
         """The first letter that makes a native block go raster as a whole ('' for none): one the printer lacks
@@ -1081,13 +1086,14 @@ class Layout:
         (3x, 2x, 1x, then Terminus 20, 16, 12px; a raster font a tenth smaller at a time, down to 12px) until it
         fits, said once (L118); when even the smallest cuts it, the block keeps its size and the cut is said
         (L101)."""
-        before = len(self.cut_numbers)
+        before, saved = len(self.cut_numbers), self.layout_state()
         first, said = self.trial(lambda: self._text_block(runs, line=line, attrs=attrs, scale=scale, **kw))
         cut = self.cut_numbers[before:]
         if not cut:
             self.hear(said)
             return first
         for name, a, sc in self.smaller_sizes(runs, attrs, scale, line, kw.get("role", "body"), kw.get("level", 0)):
+            self.layout_state(saved)  # what a size that does not print judged (fonts, white text) is forgotten
             mark = len(self.cut_numbers)
             rows, again = self.trial(lambda a=a, sc=sc: self._text_block(runs, line=line, attrs=a, scale=sc, **kw))
             if len(self.cut_numbers) == mark:
@@ -1095,8 +1101,19 @@ class Layout:
                 self.n.add("L118", f"number '{cut[0][:24]}' is wider than its line: printed at {name}, never cut",
                            line, "a smaller size=, a wider column or box, or fewer digits")  # fmt: skip
                 return rows
-        self.hear(said)
-        return first
+        self.layout_state(saved)  # even the smallest cuts it: the size asked, laid out again to say its own
+        return self._text_block(runs, line=line, attrs=attrs, scale=scale, **kw)
+
+    def layout_state(self, saved: tuple | None = None) -> tuple:
+        """What laying a block out records besides its rows (the fonts judged and said, white text made bold,
+        features not tested on paper, the spacing said): a copy of it, or, given one, put back (text_block's
+        sizes that do not print leave nothing behind)."""
+        names = ("_judged", "_tested", "font_said", "glyphs", "whitened", "untested", "spacing_said")
+        if saved is None:
+            return tuple(copy.deepcopy(getattr(self, k)) for k in names)
+        for k, v in zip(names, saved, strict=True):
+            setattr(self, k, copy.deepcopy(v))
+        return saved
 
     def smaller_sizes(self, runs, attrs, scale, line, role: str, level: int) -> list[tuple[str, Attrs, tuple | None]]:
         """The sizes text_block tries for a number wider than its line, largest first: (as said, its attrs, its
@@ -4530,10 +4547,10 @@ class Layout:
             slots = (lay and _at(lay.slots, k)) or [_Slot(i, i, _at(t.aligns, i, "left")) for i in range(len(widths))]
             sizes = [_cell(t, k, s.first).kv.get("size") or _row(t, k).kv.get("size") for s in slots]
             if any(sizes):
-                if any(ln.widths is not None for ln in groups[k]):  # a row of a table of pairs: the table's columns
+                if lay and lay.pair_room:  # a row of a table of pairs: the table's columns, every cell on them
                     groups[k] = self.table_wrap(t, r, widths, ink, lay, slots, _row(t, k))
                 at = _at(t.row_lines, k, t.line)
-                groups[k][0].sized = (sizes, [_at(r, s.first, []) for s in slots], at)
+                groups[k][0].sized = (sizes, [_at(r, s.first, []) for s in slots], at, bool(lay and lay.quiet))
         every = [*heads, *(ln for g in groups for ln in g)]
         grid = list(widths)
         if not ink.native:
@@ -4689,19 +4706,19 @@ class Layout:
         """A body row with size= (after its closing pipe, or on a cell): each cell's text at its size (its own
         size=, else its row's, else the table's) wrapped in its columns, which stay as they are; the row is as tall
         as its tallest cell, the first lines of its cells on one baseline. Mode L, as wide as the table's text."""
-        sizes, whole, at = ln.sized
+        sizes, whole, at, quiet = ln.sized
         t, ink = geo.t, geo.ink
         widths = ln.widths or geo.widths
         parts = []  # (x, the cell's lines drawn, the dots from its top to its first line's foot)
         for s, size, cells in zip(ln.slots, sizes, whole, strict=True):
             x = ink.dots(sum(widths[: s.first]) + s.first)
             room = geo.inner - x if geo.fill and s.last == len(widths) - 1 else ink.dots(_span(widths, s))
-            sink, lines = self.sized_fit(t, ink, size, cells, room, at) if size else (ink, None)
+            sink, lines = self.sized_fit(t, ink, size, cells, room, at, quiet) if size else (ink, None)
             if lines is None:
-                lines = self.sized_wrap(t, cells, sink, room, at)
+                lines = self.sized_wrap(t, cells, sink, room, at, quiet)
             if sink.native:  # drawn cell by cell: a letter no font has prints as a box (as table_row says it)
                 for ch in dict.fromkeys(c.ch for seg in lines if not sink.whole(seg) for c in seg):
-                    if ch != " " and ch not in CHECKBOX and not icons.is_icon(ch) and not self.em.has_glyph(ch):
+                    if ch != " " and ch not in CHECKBOX and not icons.is_icon(ch) and self.missing(ch):
                         self.n.add("F302", f"glyph {ch} is missing in every font: printed as a box", at)
             pics = [self.sized_line(t, sink, seg, s.align, room) for seg in lines]
             foot = sink.asc if not sink.native else self.em.baseline * sink.wh[1]
@@ -4733,25 +4750,24 @@ class Layout:
         dots = sink.dots(n)
         return -(-dots // ink.unit) if ink.native else -(-dots * 64 // ink.scale)
 
-    def sized_fit(self, t: Table, ink, size: str, cells: list[Cell], room: int, line: int) -> tuple:
+    def sized_fit(self, t: Table, ink, size: str, cells: list[Cell], room: int, line: int, quiet: bool) -> tuple:
         """A sized cell's ink and its lines in `room` dots. A number is never cut: when one is wider than the room
-        at the size asked, a smaller one (down to the table's own) is used, said once (L118)."""
+        at the size asked, a smaller one (down to the table's own) is used, said once (L118); when even that cuts
+        it, the size asked stays and the cut is said (L101)."""
         sink = self.sized_ink(ink, size, line, cells)
         mark = len(self.cut_numbers)
-        lines, said = self.trial(lambda: self.sized_wrap(t, cells, sink, room, line))
+        lines, said = self.trial(lambda: self.sized_wrap(t, cells, sink, room, line, quiet))
         if len(self.cut_numbers) == mark:
             self.hear(said)
             return sink, lines
         cut = self.cut_numbers[mark]
         for name, smaller in self.smaller_inks(ink, sink, line, cells):
             mark = len(self.cut_numbers)
-            again, quiet = self.trial(lambda smaller=smaller: self.sized_wrap(t, cells, smaller, room, line))
-            if len(self.cut_numbers) == mark or smaller is ink:
-                self.hear(quiet)
-                if len(self.cut_numbers) == mark:
-                    self.n.add("L118", f"number '{cut[:24]}' is wider than its cell at size={size}: printed at "
-                               f"{name}, never cut", line,
-                               "a smaller size=, or a wider column: width= on its title")  # fmt: skip
+            again, heard = self.trial(lambda smaller=smaller: self.sized_wrap(t, cells, smaller, room, line, quiet))
+            if len(self.cut_numbers) == mark:
+                self.hear(heard)
+                self.n.add("L118", f"number '{cut[:24]}' is wider than its cell at size={size}: printed at {name}, "
+                           "never cut", line, "a smaller size=, or a wider column: width= on its title")  # fmt: skip
                 return smaller, again
         self.hear(said)
         return sink, lines
@@ -4785,15 +4801,22 @@ class Layout:
             return _NativeInk(self, self.scale_for(size, line), ink.gap)
         m = MULTIPLIER_RE.match(size)
         px = ink.px * int(m.group(2) or m.group(1)) if m else rasterfont.px_for(size, self.p, ink.px, self.n, line)
+        if m and m.group(2) and m.group(1) != m.group(2):
+            self.n.add("F303", f"size {size}: a raster font scales evenly, so the height was used ({m.group(2)}x)",
+                       line, f"write {m.group(2)}x or {px}px")  # fmt: skip
         return _FontInk(self, ink.fam, max(6, min(400, px)), line, [cells])
 
-    def sized_wrap(self, t: Table, cells: list[Cell], sink, room: int, line: int) -> list[list[Cell]]:
+    def sized_wrap(self, t: Table, cells: list[Cell], sink, room: int, line: int,
+                   quiet: bool = False) -> list[list[Cell]]:  # fmt: skip
         """A cell's text wrapped in `room` dots in its own ink (sized_row), as table_wrap wraps it: at its spaces, a
-        word wider than its room cut and said (L101)."""
+        word wider than its room cut and said (L101; quiet: a squeezed table, L107 says it)."""
         cap = sink.from_dots(room) if sink.native else room * 64
         around = "".join(c.ch for c in cells).replace(BREAK, " ")
 
         def split(word, at, mid=True):
+            if quiet:
+                self.cut_words += 1
+                return
             self.said_cut("".join(c.ch for c in word), f"{at // sink.scale} columns in a table", line,
                           "a smaller size=, shorten it, or leave out a column", around, mid)  # fmt: skip
 
@@ -4845,9 +4868,9 @@ class Layout:
             lead = self.table_lead(ink, indent)
             cells = _cut(lead + [Cell(" ")] * shift + piece[1].cells, self.cols // ink.wh[0])
             reason = self.native_ok(cells)
-            if reason.startswith("glyph"):  # drawn cell by cell: a letter no font has prints as a box (as text_block)
+            if reason:  # drawn cell by cell: a letter no font has prints as a box (as text_block says it)
                 for ch in dict.fromkeys(c.ch for c in cells):
-                    if ch != " " and ch not in CHECKBOX and not icons.is_icon(ch) and not self.em.has_glyph(ch):
+                    if ch != " " and ch not in CHECKBOX and not icons.is_icon(ch) and self.missing(ch):
                         self.n.add("F302", f"glyph {ch} is missing in every font: printed as a box", t.line)
             row = TextRow(cells, ink.wh, "left", t.line, native=not reason, reason=reason, gap=ink.gap)
             if ink.wh[0] == 1 or not self.bars_in(indent):

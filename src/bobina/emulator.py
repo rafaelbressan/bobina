@@ -35,11 +35,16 @@ def script_font(ch: str) -> str:
     Never downloads: a preview shows what is here."""
     from . import scriptfonts
 
-    return _script_font(str(scriptfonts.fonts_dir()), ch)
+    folder = scriptfonts.fonts_dir()
+    try:  # a pack downloaded since (a long session: MCP, chat) adds its folder: looked for again
+        seen = folder.stat().st_mtime_ns
+    except OSError:
+        seen = 0
+    return _script_font(str(folder), seen, ch)
 
 
 @cache
-def _script_font(folder: str, ch: str) -> str:
+def _script_font(folder: str, seen: int, ch: str) -> str:
     from . import rasterfont, scriptfonts
 
     script = scriptfonts.script_of(ch)
@@ -63,7 +68,9 @@ class Emulator:
         self.baseline = ink[3] if ink else self.ch  # dots from the top of a 1x cell to the foot of its letters
 
     def has_glyph(self, ch: str) -> bool:
-        return ord(ch) in _cmap(self.font_name) or any(ord(ch) in _cmap(f) for f in FALLBACKS) or bool(script_font(ch))
+        """Whether a bundled font draws ch (a downloaded script font may still draw it here: _draw_glyph; what goes
+        raster as a whole, Layout.drawn_whole, never depends on what was downloaded)."""
+        return ord(ch) in _cmap(self.font_name) or any(ord(ch) in _cmap(f) for f in FALLBACKS)
 
     def glyph(self, ch: str, wide: bool) -> Image.Image:
         """One cell (or two for wide) as mode 'L', black ink on white (cached per emulator)."""

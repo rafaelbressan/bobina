@@ -238,3 +238,15 @@ def test_a_number_in_a_raster_font_prints_a_tenth_smaller_at_a_time():
     res = build("R$123.456.789.012,34 {font=Terminus size=48px}\n")
     (n,) = [n for n in res.nudges if n.code == "L118"]
     assert "printed at 38px" in n.message and not cuts(res)
+
+
+@pytest.mark.parametrize("text", ["Total 1.234.567,89. {size=3x}", "Preço 1.234.567,89EUR {size=3x}", "1.234,56€ {size=4x}"])
+def test_a_number_with_a_sign_after_it_is_never_cut(text):
+    res = build(text + "\n")
+    assert not cuts(res) and "L118" in [n.code for n in res.nudges]
+
+
+def test_a_shrunk_block_says_only_the_size_that_prints():
+    res = build("**R$ 1.234.567,89** {size=3x .invert}\n")
+    said = [n.message for n in res.nudges if n.code == "F206"]
+    assert not any("3x" in m for m in said)

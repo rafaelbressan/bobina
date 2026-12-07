@@ -121,3 +121,33 @@ def test_a_sized_row_on_80mm():
     res = build(NFCE, profile_name="epson-tm-t20iii")
     assert "L101" not in codes(res)
     assert all(r.image.width <= 576 for r in res.rows if isinstance(r, BitmapRow))
+
+
+def test_a_long_sized_row_of_a_table_of_pairs_prints():
+    left = "Pagamento parcelado no cartao de credito em tres vezes sem juros nem taxas extras aaaaaaaaaaa"
+    res = build(f"|  |  |\n|---|--:|\n| {left} | R$ 1.234,56 e mais umas coisas longas aqui | {{size=2x}}\n")
+    assert not [n for n in res.nudges if n.severity == "error"] and drawn(res)
+
+
+def test_a_sized_cell_in_a_squeezed_table_says_its_cuts_as_the_others_do():
+    cols = 12
+    head = "| " + " | ".join(f"C{i}" for i in range(cols)) + " |\n|" + "---|" * cols + "\n"
+    row = "| " + " | ".join("abcdefgh" for _ in range(cols)) + " |"
+    plain = build(head + row + "\n{orientation=horizontal}\n")
+    sized = build(head + row + " {size=2x}\n{orientation=horizontal}\n")
+    assert codes(sized).count("L101") == codes(plain).count("L101")
+
+
+def test_a_number_that_cannot_fit_even_smaller_keeps_the_size_asked_and_says_the_cut():
+    res = build("| x | y |\n|---|--:|\n| a | 1234567890123456789012345678901234567890 {size=3x} |\n")
+    assert "L101" in codes(res) and "L118" not in codes(res)
+
+
+def test_a_stretched_size_in_a_raster_table_says_its_height_was_used():
+    res = build("| a | b |\n|---|--:|\n| x | 9,00 {size=1x2} |\n{font=Terminus size=16px}\n")
+    assert any(n.code == "F303" and "1x2" in n.message for n in res.nudges)
+
+
+def test_a_missing_letter_in_an_italic_table_line_is_said():
+    res = build("| a | b |\n|---|---|\n| *x* | \U0001ffff |\n")
+    assert "F302" in codes(res)

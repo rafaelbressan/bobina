@@ -11,7 +11,7 @@ GUIDES = ("docs/guides/tables.md", "docs/guides/table-cells.md", "docs/guides/re
 PLACES = (  # (where the {…} goes, its reach, an example)
     ("the line under the table", "the table", "{style=receipt font=Terminus size=16px}"),
     ("the end of a title cell", "its column", '| Price {width=8ch prefix="R$ "} |'),
-    ("the end of a body cell", "that cell", "| 9,00 {.bold size=2x} |  | | Off {span=all} |"),
+    ("the end of a body cell", "that cell", "| 9,00 {size=2x} |  | | Off {span=all} |"),
     ("after a row's last pipe", "that row", "| TOTAL | 93,50 | {.bold size=2x}"),
 )
 

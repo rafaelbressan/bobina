@@ -68,10 +68,11 @@ def test_the_emulator_draws_a_letter_the_printer_has_with_the_downloaded_font(mo
 
     ch = "咖"
     em = emulator.Emulator(profile.load("mtp-ii-58"))
-    assert not emulator.script_font(ch) and not em.has_glyph(ch)  # nothing downloaded in tests: a box
+    assert not emulator.script_font(ch)  # nothing downloaded in tests: a box
     box = em.glyph(ch, True)
     font = rasterfont.resolve("Atkinson Hyperlegible").path  # stands for the downloaded Chinese font
-    monkeypatch.setattr(emulator, "_script_font", lambda folder, c: font if c == ch else "")
+    monkeypatch.setattr(emulator, "_script_font", lambda folder, seen, c: font if c == ch else "")
     em = emulator.Emulator(profile.load("mtp-ii-58"))
-    assert em.has_glyph(ch) and em.glyph(ch, True).tobytes() != box.tobytes()
+    assert em.glyph(ch, True).tobytes() != box.tobytes()
+    assert not em.has_glyph(ch)  # what goes raster whole (drawn_whole) never depends on a download
     assert scriptfonts.script_of(ch) == "Hani"
