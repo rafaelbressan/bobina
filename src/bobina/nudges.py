@@ -83,6 +83,7 @@ CATALOG: dict[str, tuple[str, str, str]] = {
     "L112": ("note", "turned columns too tall for the label: more labels, or a picture drawn smaller", ""),
     "L113": ("note", "rotate=90 on columns turns their picture: orientation=vertical lays them out along the roll", ""),
     "L114": ("warning", "turned columns: a block cut across its lines between two labels (read them together)", ""),
+    "L118": ("warning", "a width, gap or length= that does not fit: the nearest that fits is used", ""),
     # I images
     "I101": ("warning", "image not found or unreadable", ""),
     "I102": ("note", "image downscaled to the paper width", ""),

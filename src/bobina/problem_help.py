@@ -157,6 +157,11 @@ FIX = {
         "Nothing is lost: the block goes on in the next label, cut across a line. Read the labels together, or "
         "make it fit: a longer length=, a smaller size= or width=, less in it, or take it out of the turned columns."
     ),
+    "L118": (
+        "Ask for what fits: a smaller width= or % widths (100% at most), a smaller gap= or fewer columns, a box at "
+        "least 6 letters wide, a length= from a letter to 300 mm. With wrap=wrap a column that does not fit moves "
+        "to a new row instead."
+    ),
     "L113": (
         "Nothing to fix if you want the picture turned. For a label read sideways, write orientation=vertical on "
         "the columns instead of rotate=: they are laid out along the roll, length= long (72 mm by default)."

@@ -621,7 +621,7 @@ class Chart:
         room = lay.W - self.indent * lay.p.cell[0]
         w = lay.object_width(kv.get("width"), self.at("width=")) if "width" in kv else None
         if w is not None and w > room:
-            lay.n.add("M101", f"width={kv['width']}: wider than the room here, {room} dots used", self.at("width="))
+            lay.n.add("L118", f"width={kv['width']}: wider than the room here, {room} dots used", self.at("width="))
             w = room
         across = w or room
         orient = str(kv.get("orientation", "horizontal"))

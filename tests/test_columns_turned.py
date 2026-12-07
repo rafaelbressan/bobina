@@ -82,15 +82,24 @@ def test_length_in_mm_cm_and_dots(length, dots):
     assert row.image.size == (W, dots) and "M101" not in codes(res)
 
 
-@pytest.mark.parametrize("length", ["abc", "0", "5", "-3mm", "10in"])
+@pytest.mark.parametrize("length", ["abc", "-3mm", "10in"])
 def test_a_length_it_cannot_read_is_said_and_72_mm_used(length):
     res = build(cols("a", "b", opts=f"length={length}"))
-    assert labels(res)[0].image.height == MM72 and any(f"length={length}" in m for m in said(res, "M101"))
+    assert labels(res)[0].image.height == MM72
+    assert said(res, "M101") == [f"length={length} is not a value it takes: 72 mm, the default"]
+
+
+@pytest.mark.parametrize("length", ["0", "5", "0.5mm"])
+def test_a_length_shorter_than_a_letter_is_a_layout_problem_and_72_mm_used(length):
+    res = build(cols("a", "b", opts=f"length={length}"))
+    assert labels(res)[0].image.height == MM72 and "M101" not in codes(res)
+    assert said(res, "L118") == [f"length={length} is shorter than a letter: 72 mm used"]
 
 
 def test_a_length_past_300_mm_is_said_and_cut_to_300():
     res = build(cols("a", opts="length=5000mm"))
-    assert labels(res)[0].image.height == 2398 and any("300 mm used" in m for m in said(res, "M101"))
+    assert labels(res)[0].image.height == 2398 and "M101" not in codes(res)
+    assert said(res, "L118") == ["length=5000mm is longer than 300 mm: 300 mm used"]
 
 
 def test_a_length_in_capitals_is_said_and_read():
@@ -483,13 +492,13 @@ def standing(*bodies: str, opts: str = "", each: tuple = ()) -> str:
 def test_wrap_judges_with_the_gap_asked_and_moves_a_column():
     res = build(standing("a", "b", "c", opts="wrap=wrap gap=15ch"))
     assert len([r for r in res.rows if isinstance(r, BitmapRow) and r.kind == "columns"]) == 2
-    assert said(res, "L110") and not any("no room for it" in m for m in said(res, "M101"))
+    assert said(res, "L110") and not any("no room for it" in m for m in said(res, "L118"))
 
 
 def test_length_auto_past_300_mm_blames_the_content():
     line = "x" * 150
     res = build(cols(line, line, opts="length=auto"))
-    (msg,) = [m for m in said(res, "M101") if "300 mm" in m]
+    (msg,) = [m for m in said(res, "L118") if "300 mm" in m]
     assert "the columns' content needs 301 letters, more than the 300 mm" in msg and "width" not in msg
 
 
@@ -593,7 +602,7 @@ def test_a_code_cut_across_labels_says_it_will_not_scan():
 
 def test_percent_widths_over_100_with_length_auto_blame_the_widths():
     res = build(cols("a", "b", "c", opts="length=auto", each=("width=50%", "width=50%", "width=50%")))
-    (msg,) = [m for m in said(res, "M101") if "narrowed" in m]
+    (msg,) = [m for m in said(res, "L118") if "narrowed" in m]
     assert "% widths add up to 150%" in msg and "content needs" not in msg
 
 

@@ -1949,13 +1949,13 @@ class Layout:
             else:
                 w = self.object_width(given, line, BOX_WIDTH_HINT) or room
             if w > room:
-                self.n.add("M101", f"width={given}: wider than the {self.said_letters(room // cw)} letters there are, "
+                self.n.add("L118", f"width={given}: wider than the {self.said_letters(room // cw)} letters there are, "
                            "the box takes them",
                            line, "width=full, or less")  # fmt: skip
                 w = room
         least = _box_least(cw)
         if w // cw * cw < least:
-            self.n.add("M101", f"width={given}: a box needs {self.said_letters(least // cw)} letters "
+            self.n.add("L118", f"width={given}: a box needs {self.said_letters(least // cw)} letters "
                        f"({self.said_letters(4)} inside)", line, BOX_WIDTH_HINT)  # fmt: skip
         return max(least, w // cw * cw)
 
@@ -2383,7 +2383,7 @@ class Layout:
     def said_widths(self, asked: list, room: int, gap: int, a: Attrs, line: int, row: str,
                     content: bool = False) -> tuple[list[int], int]:  # fmt: skip
         """row_widths (the widths and the gap used), saying a gap with no room and widths asking for more letters
-        than there are (M101); `row` is what wrap=wrap would move a column to: a row, or a turned label. content:
+        than there are (L118); `row` is what wrap=wrap would move a column to: a row, or a turned label. content:
         the widths are what the content needs (length=auto), so the content is what asks for too much."""
         widths, g, need = self.row_widths(asked, room, gap)
         n = len(asked)
@@ -2391,20 +2391,20 @@ class Layout:
         if g < gap:
             one = f"{L(1)} letter{'s' if L(1) != 1 else ''}"
             said = f"gap={a.kv['gap']}" if "gap" in a.kv else f"the gap ({one}, the default)"
-            self.n.add("M101", f"{said}: no room for it between {n} columns in {L(room)} letters, {L(g)} used", line,
+            self.n.add("L118", f"{said}: no room for it between {n} columns in {L(room)} letters, {L(g)} used", line,
                        "a smaller gap=, or fewer columns")  # fmt: skip
         part = sum(w for w in asked if isinstance(w, float))
         if need + g * (n - 1) > room and content and part > 1:
-            self.n.add("M101", f"the columns' % widths add up to {part:.0%}, more than the label: each narrowed to "
+            self.n.add("L118", f"the columns' % widths add up to {part:.0%}, more than the label: each narrowed to "
                        f"{' + '.join(str(L(w)) for w in widths)}", line, "smaller % widths: 100% at most")  # fmt: skip
         elif need + g * (n - 1) > room and content:
-            self.n.add("M101", f"the columns' content needs {L(need + g * (n - 1))} letters, more than the "
+            self.n.add("L118", f"the columns' content needs {L(need + g * (n - 1))} letters, more than the "
                        f"{TURNED_MOST_MM} mm ({L(room)} letters) a label can have: each narrowed to "
                        f"{' + '.join(str(L(w)) for w in widths)}", line, "less text or smaller sizes"
                        + ("" if self.wrapping else ", or wrap=wrap for a label of its own"))  # fmt: skip
         elif need + g * (n - 1) > room and any(w is not None for w in asked):
             move = "" if self.wrapping else f", or wrap=wrap to move a column that does not fit to a new {row}"
-            self.n.add("M101", f"the columns' widths ask for {L(need + g * (n - 1))} of the {L(room)} letters: each "
+            self.n.add("L118", f"the columns' widths ask for {L(need + g * (n - 1))} of the {L(room)} letters: each "
                        f"narrowed to {' + '.join(str(L(w)) for w in widths)}", line,
                        "smaller width=" + move)  # fmt: skip
         return widths, g
@@ -2587,8 +2587,8 @@ class Layout:
 
     def label_length(self, a: Attrs, line: int) -> int | None:
         """length= of turned columns, in dots along the roll: 72mm (the default, 575 dots at 203 dpi), 7.2cm, 480 or
-        480dots (dots), or None for auto. Never shorter than a letter, never longer than TURNED_MOST_MM (M101 says
-        what is used)."""
+        480dots (dots), or None for auto. Never shorter than a letter, never longer than TURNED_MOST_MM (L118 says
+        what is used; M101 a value it cannot read)."""
         default = self.p.mm_to_dots(TURNED_LENGTH_MM)
         given = a.kv.get("length")
         if given is None:
@@ -2605,11 +2605,15 @@ class Layout:
             n, unit = float(m.group(1)), m.group(2)
             dots = self.p.mm_to_dots(n * 10 if unit == "cm" else n) if unit in ("mm", "cm") else int(n)
         most = self.p.mm_to_dots(TURNED_MOST_MM)
-        if dots < self.p.cell[0]:  # unreadable, or not even a letter long
-            self.n.add("M101", f"length={given}: {TURNED_LENGTH_MM} mm used", line, LENGTH_HINT)
+        if not m:
+            self.n.add("M101", not_a_value("length", given, f"{TURNED_LENGTH_MM} mm, the default"), line, LENGTH_HINT)
+            return default
+        if dots < self.p.cell[0]:  # not even a letter long
+            self.n.add("L118", f"length={given} is shorter than a letter: {TURNED_LENGTH_MM} mm used", line,
+                       LENGTH_HINT)  # fmt: skip
             return default
         if dots > most:
-            self.n.add("M101", f"length={given}: longer than {TURNED_MOST_MM} mm, {TURNED_MOST_MM} mm used", line,
+            self.n.add("L118", f"length={given} is longer than {TURNED_MOST_MM} mm: {TURNED_MOST_MM} mm used", line,
                        "a shorter length=")  # fmt: skip
             return most
         return dots
@@ -4871,7 +4875,7 @@ class Layout:
         row_h = sum(p.height for p in drawn[0]) if drawn else ink.line_h
         avail = min(self.object_width(t.attrs.kv.get("width"), self.said_at(t, "width=")) or self.W, self.W)
         if avail < top_h + row_h:  # not even the header and one row across: the paper's width instead
-            self.n.add("M101", f"width={t.attrs.kv.get('width')}: too narrow for a turned table",
+            self.n.add("L118", f"width={t.attrs.kv.get('width')}: too narrow for a turned table",
                        self.said_at(t, "width="), "the paper's width is used")  # fmt: skip
             avail = self.W
         chunks: list[list[int]] = [[]]

@@ -490,13 +490,13 @@ Nudges:
 | `Q114` | note | code in an inverted box: black on white |
 | `Q115` | warning | … its margin short, or reversed |
 | `Q116` | warning | EAN/UPC check digit wrong: printed right |
-| `L101` | warning | word longer than the line was split |
+| `L101` | warning | long word split |
 | `L102` | note | long print |
 | `L103` | warning | preformatted line wrapped to the paper |
 | `L104` | warning | rotated block cropped to the paper |
-| `L105` | warning | nothing printable: every block was skipped |
+| `L105` | warning | nothing printable: all skipped |
 | `L106` | note | table turned vertical |
-| `L107` | warning | table columns narrowed to fit the paper |
+| `L107` | warning | table columns narrowed to fit |
 | `L108` | note | the width each table column got (`check` only) |
 | `L109` | warning | box title cut (…) |
 | `L110` | note | a column that did not fit moved to a new row |
@@ -504,6 +504,7 @@ Nudges:
 | `L112` | note | turned label too tall: more labels, or a picture shrunk |
 | `L113` | note | `rotate=90` on columns: `orientation=vertical` meant? |
 | `L114` | warning | turned label: a block cut across its lines |
+| `L118` | warning | `width=`, `gap=` or `length=` out of range: nearest used |
 | `I101` | warning | image not found, unreadable or unsupported |
 | `I102` | note | image downscaled to the paper width |
 | `I103` | warning | network image skipped (`--allow-net` if trusted) |

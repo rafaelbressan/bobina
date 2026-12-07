@@ -95,7 +95,7 @@ def test_ch_on_a_box_counts_the_letters_of_the_body():
 def test_the_letters_in_messages_are_the_bodys():
     res = build(TERMINUS_12 + ":::: {.columns}\n::: {.column width=40ch}\nA\n:::\n::: {.column width=40ch}\nB\n"
                 ":::\n::::\n")  # fmt: skip
-    (msg,) = [m for m in said(res, "M101") if "widths ask for" in m]
+    (msg,) = [m for m in said(res, "L118") if "widths ask for" in m]
     assert "ask for 82 of the 64 letters" in msg  # 40 + 40 and a gap of one printer column (2 letters)
 
 

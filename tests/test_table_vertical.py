@@ -88,7 +88,7 @@ def test_width_on_a_standing_table_says_it_does_nothing():
 def test_a_width_too_narrow_for_one_row_uses_the_paper_and_says_so():
     res = build("| Name | Qty |\n|---|--:|\n| Rice | 12 |\n| Beans | 8 |\n\n{orientation=vertical width=40px}\n")
     blocks = turned(res)
-    assert blocks and "M101" in codes(res)
+    assert blocks and "L118" in codes(res) and "M101" not in codes(res)
     for b in blocks:  # the data is there, not cropped away
         x = rule_x(b.image)
         assert sum(ink_columns(b.image)[: x - 3]) > 0

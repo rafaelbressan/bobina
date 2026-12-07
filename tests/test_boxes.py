@@ -250,7 +250,7 @@ def test_a_box_is_never_wider_than_the_paper():
     res = build("::: {.box width=100mm}\nx\n:::\n")
     (b,) = boxes(res)
     assert ink(b.image)[2] == W
-    assert said(res, "M101") == ["width=100mm: wider than the 32 letters there are, the box takes them"]
+    assert said(res, "L118") == ["width=100mm: wider than the 32 letters there are, the box takes them"]
     for src in ("- item\n\n  ::: {.box}\n  inside a list\n  :::\n", "> ::: {.box}\n> inside a quote\n> :::\n"):
         (b,) = boxes(build(src))
         assert b.image.width == W and ink(b.image, (12, 0, W, b.image.height))[0] == 12 and ink(b.image)[2] == W

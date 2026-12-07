@@ -181,7 +181,7 @@ def test_widths_asking_for_more_than_the_paper_are_narrowed_and_said():
     res = build(cols("A", "B", each=("width=20ch", "width=20ch")))
     (row,) = rows_of_columns(res)
     assert sum(w for _, w in spans(row)) + 1 <= 32
-    assert any("ask for 41 of the 32 letters" in m for m in said(res, "M101"))
+    assert any("ask for 41 of the 32 letters" in m for m in said(res, "L118")) and "M101" not in codes(res)
 
 
 def test_widths_in_capitals_are_said():
@@ -618,3 +618,20 @@ def test_the_default_gap_is_one_letter_of_the_body():
     doc = '---\nfonts: {body: "Atkinson Hyperlegible"}\nsize: 28px\n---\n\n'
     plain, one = build(doc + cols("A", "B")), build(doc + cols("A", "B", opts="gap=1ch"))
     assert spans(rows_of_columns(plain)[0]) == spans(rows_of_columns(one)[0])
+
+
+def test_widths_and_gaps_that_do_not_fit_are_a_layout_problem_not_an_unknown_attribute():
+    from bobina.nudges import CATALOG
+
+    assert CATALOG["L118"][0] == "warning"
+    for src in (cols("A", "B", each=("width=20ch", "width=20ch")), cols("A", "B", opts="orientation=vertical length=400mm"),
+                "::: {.box width=100mm}\nx\n:::\n", "::: {.box width=2ch}\nx\n:::\n"):  # fmt: skip
+        res = build(src)
+        assert "L118" in codes(res) and "M101" not in codes(res), src
+
+
+def test_a_chart_or_turned_table_width_that_does_not_fit_is_said_with_the_same_layout_code():
+    chart = "| d | v |\n|---|--:|\n| a | 1 |\n| b | 2 |\n{chart=bar width=100mm}\n"
+    table = "| a | b |\n|---|---|\n| x | y |\n{orientation=vertical width=2mm}\n"
+    assert said(build(chart), "L118") == ["width=100mm: wider than the room here, 384 dots used"]
+    assert said(build(table), "L118") == ["width=2mm: too narrow for a turned table"]
