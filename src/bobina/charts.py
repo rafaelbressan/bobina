@@ -40,6 +40,8 @@ CUT = {
     "legend": ("series name is", "series names are"),
 }  # texts cut with … to fit the chart (C105)
 DASHES = ((), (8, 4), (2, 4), (8, 3, 2, 3))  # a line series' pattern (on, off, …): solid, dashed, dotted, dash-dot
+BAR_LOOKS = 3  # a bar series: black, grey in a frame, a frame (bar())
+MARK = 3  # a point with no line to it: a square this many dots each way from it (7x7), not a speck
 TYPES_HINT = "chart=line, bar, area or sparkline (docs/guides/charts.md)"
 NOT_CHART = (
     'add chart=line|bar|area|sparkline to draw the table as a chart; y-ticks=, x-labels=, title="…", .grid and '
@@ -272,14 +274,18 @@ def decimal_of(lay) -> str:
 
 
 def short(v: float, decimal: str = ".") -> str:
-    """A tick value written short: 300K, 1.2M, 0.5, -1.5 (in the locale's decimal sign)."""
+    """A tick value written short: 300K, 1.2M, 80T, 0.5, -1.5 (in the locale's decimal sign); past the trillions
+    and below 0.001, as a power of ten (1.2e15, 2.5e-4), never with a wrong suffix or rounded to 0."""
     a = abs(v)
+    if a >= 1e15 or 0 < a < 1e-3:
+        m, e = f"{v:.1e}".split("e")
+        return m.rstrip("0").rstrip(".").replace(".", decimal) + f"e{int(e)}"
     x, unit = v, ""
-    for div, suffix in ((1e9, "B"), (1e6, "M"), (1e3, "K")):
+    for div, suffix in ((1e12, "T"), (1e9, "B"), (1e6, "M"), (1e3, "K")):
         if a >= div:
             x, unit = v / div, suffix
             break
-    s = f"{x:.2f}".rstrip("0").rstrip(".")
+    s = f"{x:.2f}".rstrip("0").rstrip(".") if a >= 1 else f"{x:.4f}".rstrip("0").rstrip(".")  # 0.005 is not 0.01
     return ("0" if s in ("-0", "") else s).replace(".", decimal) + unit
 
 
@@ -840,6 +846,10 @@ class Chart:
                     d.rectangle((g.plot[0], zy, g.plot[2], zy + STROKE - 1), fill=0)
             for i in range(len(self.names)):
                 self.line_series(d, [(x, p.values[i]) for x, p in zip(xs, points, strict=True)], g, DASHES[i % 4])
+            if all(sum(p.values[i] is not None for p in points) < 2 for i in range(len(self.names))):
+                self.n.add("C111", f"chart={self.kind} with one point: no line to draw, a mark at its value",
+                           self.t.line, "more rows draw a line; chart=bar suits a single value")  # fmt: skip
+        self.looks_repeat()
         if self.axes:
             self.axes_and_labels(im, d, points, xs, g)
         self.texts(im, d, g, W)
@@ -850,6 +860,20 @@ class Chart:
                            "a shorter text, a smaller size= or a wider chart")  # fmt: skip
         self.summary(points, g, turned)
         return [self.row(im, turned)]
+
+    def looks_repeat(self) -> None:
+        """More series than the chart has looks (4 line patterns, 3 bar fills): the ones that repeat a look, said
+        (C112) with the series each is drawn like."""
+        looks = BAR_LOOKS if self.kind == "bar" else len(DASHES)
+        n = len(self.names)
+        if n <= looks:
+            return
+        kind = "bar" if self.kind == "bar" else "line"
+        name = [x or f"#{i + 1}" for i, x in enumerate(self.names)]
+        like = [f"{name[i]} {'drawn ' if i == looks else ''}like {name[i % looks]}" for i in range(looks, n)]
+        like = like[:4] + ([f"{len(like) - 4} more"] if len(like) > 4 else [])
+        self.n.add("C112", f"{n} {kind} series, {looks} {kind} styles: {', '.join(like)}", self.t.line,
+                   f"{looks} series or fewer in one chart: split the others into a second chart")  # fmt: skip
 
     def thin(self, points: list[Point], g: Geo) -> list[Point]:
         """More points than the drawing has room for (2 dots each; a bar group 2 dots a bar and 2 between): runs of
@@ -888,9 +912,9 @@ class Chart:
         run: list[tuple[float, float]] = []
         for x, v in [*pts, (0.0, None)]:
             if v is None:
-                if len(run) == 1:
-                    x0, y0 = run[0]
-                    d.rectangle((round(x0) - 1, round(y0) - 1, round(x0) + 1, round(y0) + 1), fill=0)
+                if len(run) == 1:  # a point alone (one row, or between gaps): a mark that shows on paper
+                    x0, y0 = round(run[0][0]), round(run[0][1])
+                    d.rectangle((x0 - MARK, y0 - MARK, x0 + MARK, y0 + MARK), fill=0)
                 elif run:
                     polyline(d, run, dash)
                 run = []
@@ -995,6 +1019,10 @@ class Chart:
                 if say and mode is not None and k < min(want, n):
                     self.n.add("C105", f"x-labels={mode}: {min(want, n)} labels do not fit side by side: {k} printed",
                                self.at("x-labels="), "a smaller size=, shorter labels or a wider chart")  # fmt: skip
+                elif say and mode is None and n - 1 not in idx and points[-1].label:  # the last end did not fit
+                    last = points[-1].label if len(points[-1].label) <= 30 else points[-1].label[:29] + "…"
+                    self.n.add("C105", f"the last X label ('{last}') does not fit beside the first: left out",
+                               self.t.line, "a shorter label, a smaller size= or a wider chart")  # fmt: skip
                 return idx
         return []
 
@@ -1025,9 +1053,10 @@ class Chart:
     def summary(self, points: list[Point], g: Geo, turned: bool) -> None:
         """C101 (bobina check only): what was drawn, how the values were read, its size and place."""
         first = [p.values[0] for p in points if p.values[0] is not None]
-        read = " · ".join(f"{v:.15g}" for v in first[:6]) + (" …" if len(first) > 6 else "")
+        read = " · ".join(read_as(v) for v in first[:6]) + (" …" if len(first) > 6 else "")
         x = "by date" if self.dates and self.kind != "bar" else "evenly spaced"
-        ends = f" ({points[0].label} … {points[-1].label})" if points[0].label else ""
+        ends = f" ({points[0].label} … {points[-1].label})" if len(points) > 1 else f" ({points[0].label})"
+        ends = ends if points[0].label else ""
         y = " · ".join(short(v, self.decimal) for v in g.tick_values) or "none"
         if g.tick_values:
             y += " (turned along the axis)" if self.turned else " (upright)"
@@ -1038,7 +1067,8 @@ class Chart:
         place = {"center": "centred", "left": "on the left", "right": "on the right"}[self.lay.object_align(self.a)]
         room = self.lay.W - self.indent * self.lay.p.cell[0]
         place = "the full width" if wide >= room else place
-        self.n.add("C101", f"chart={self.kind}: {len(points)} points, {len(self.names)} series ({series}); x "
+        n = f"{len(points)} point{'s' if len(points) != 1 else ''}"
+        self.n.add("C101", f"chart={self.kind}: {n}, {len(self.names)} series ({series}); x "
                    f"{x}{ends}; y ticks {y}; values read: {read}; {wide}x{tall} dots, {place}"
                    + "".join(f", {e}" for e in extras), self.t.line)  # fmt: skip
 
@@ -1101,6 +1131,12 @@ def thicken(im: Image.Image) -> Image.Image:
         moved.paste(g, (dx, dy))
         g = ImageChops.darker(g, moved)
     return g
+
+
+def read_as(v: float) -> str:
+    """A value read, for C101: as it was written, its digits to 4 decimals (27.3333, not 27.3333333333333); a tiny
+    one in significant digits (1.5e-05), never 0."""
+    return f"{round(v, 4):.15g}" if v == 0 or abs(v) >= 1e-3 else f"{v:.4g}"
 
 
 def machine_number(text: str) -> float | None:
