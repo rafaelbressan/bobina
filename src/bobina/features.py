@@ -46,9 +46,9 @@ FEATURES = {
         "title": "box corners (corner=chamfer, round, pill): a frame's diagonal and curved lines",
         "where": "documents with ::: {.box corner=…} (docs/guides/layout.md)",
         "tested_on_paper": True,
-        "evidence": "MTP-II, 07/12 (printed 06/12): chamfer small, round with a border title, a pill, a 3-dot chamfer around "
-        "a pairs table, an inverted chamfer, dashed round large and dotted chamfer printed as the preview: the diagonal "
-        "and curved lines continuous, the text clear of the corners",
+        "evidence": "MTP-II, 07/12 (printed 06/12): chamfer small, round with a border title, a pill, a 3-dot "
+        "chamfer around a pairs table, an inverted chamfer, dashed round large and dotted chamfer printed as the "
+        "preview: the diagonal and curved lines continuous, the text clear of the corners",
     },
     "columns": {
         "title": "columns side by side (:::: {.columns}), each row of them printed as one image",
@@ -62,9 +62,9 @@ FEATURES = {
         "gap",
         "where": "documents with :::: {.columns rule=…} (docs/guides/layout-columns.md)",
         "tested_on_paper": True,
-        "evidence": "MTP-II, 07/12 (printed 06/12): solid rules between three columns (a card-machine header), a dashed "
-        "rule beside two lines and a turned label's rule across, as the preview; a dotted rule beside a single line "
-        "is only a few dots tall and reads as a colon",
+        "evidence": "MTP-II, 07/12 (printed 06/12): solid rules between three columns (a card-machine header), a "
+        "dashed rule beside two lines and a turned label's rule across, as the preview; a dotted rule beside a "
+        "single line is only a few dots tall and reads as a colon",
     },
     "turned-columns": {
         "title": "turned columns (:::: {.columns orientation=vertical}): a label along the roll, read sideways",
