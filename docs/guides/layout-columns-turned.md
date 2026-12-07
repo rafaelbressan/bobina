@@ -21,7 +21,7 @@ R$ 18,90 {size=3x}
 ````
 
 It prints turned like a [turned table](tables.md#turned-tables), clockwise: its top on the right of the
-paper, its first column first. Read it with that edge up.
+paper, its first column first.
 
 ## Length and height
 
@@ -54,6 +54,6 @@ Nothing is lost:
 
 - In a quote or list they stand (`M101`).
 - `rotate=90` on standing columns turns their picture; bobina suggests `orientation=vertical` (`L113`). On
-  turned columns `rotate=` and `.flip` are ignored (`M101`).
-- `bobina view FILE` shows it as read, under a `↻`.
+  turned ones `rotate=` and `.flip` are ignored (`M101`).
+- `bobina view FILE` shows it as read, under a `↻`, 80 letters wide at most.
 - Tested on paper (MTP-II, 18/11): the label above; its EAN-13 scans.
