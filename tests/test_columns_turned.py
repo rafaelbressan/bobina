@@ -791,3 +791,11 @@ def test_a_box_cut_across_turned_labels_views_as_its_text_each_piece_its_own_lin
     assert any("LOTE 4471" in ln and "┌" in ln for ln in shown) and any("└" in ln for ln in shown)
     assert all(sum(f"Linha {i} " in ln for ln in shown) == 1 for i in range(1, 13))  # each line once, as text
     assert not any(0x2800 < ord(ch) <= 0x28FF for ln in shown if "│" in ln for ch in ln)  # no braille in the box
+
+
+def test_a_line_wrapped_for_a_long_label_never_overruns_its_column():
+    from bobina.rows import Cell, TextRow
+
+    row = TextRow([Cell(ch) for ch in "a bcdef"], scale=(3, 3))
+    assert all(r.width() <= 6 for r in view._wrapped(row, 6))  # 'b' carried over and 'c' do not fit together
+    assert "".join(c.ch for r in view._wrapped(row, 6) for c in r.cells) == "abcdef"

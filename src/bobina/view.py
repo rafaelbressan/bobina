@@ -289,8 +289,9 @@ def box_lines(b, profile, color: bool = False, dark: bool = False) -> list[str]:
 
 def _columns_view(cv, profile):
     """Where each column of a row is drawn: ([(its profile at its width, the column it starts at, its width in the
-    view)], the columns the row takes). A column whose text needs more letters than its paper columns (a table or a
-    paragraph in a smaller font) is drawn wider, the columns after it moved right: the frame widens, nothing is cut.
+    view)], the columns the row takes, whether they are scaled). A column whose text needs more letters than its
+    paper columns (a table or a paragraph in a smaller font) is drawn wider, the columns after it moved right: the
+    frame widens, nothing is cut.
     A turned label longer than TURNED_MOST letters is shown in that many: each column at its place and width scaled
     (_scaled_rows draws its rows to fit)."""
     out, shift = [], 0
@@ -303,7 +304,7 @@ def _columns_view(cv, profile):
         shift += w - sub.columns
     used = max([0, *(x + w for _, x, w in out)])
     if not cv.turned or used <= TURNED_MOST:
-        return out, used
+        return out, used, False
     f, end, gaps, sizes, least = TURNED_MOST / used, 0, [], [], []
     for c, (_, x, w) in zip(cv.columns, out, strict=True):
         gaps.append(max(int(x > end), int((x - end) * f)))  # a gap stays at least one letter
@@ -317,13 +318,14 @@ def _columns_view(cv, profile):
     for g, size in zip(gaps, sizes, strict=True):
         scaled.append((replace(profile, width_dots=size * profile.cell[0]), at + g, size))
         at += g + size
-    return scaled, max(TURNED_MOST, at)
+    return scaled, max(TURNED_MOST, at), True
 
 
 def _longest_word(rows: list) -> int:
     """The columns of the longest word in a column's lines of text."""
     texts = [r for r in rows if isinstance(r, TextRow)]
-    texts += [tr for r in rows if isinstance(r, BitmapRow) and r.kind != "table" for tr in r.text_rows or ()]
+    texts += [tr for r in rows if isinstance(r, BitmapRow) and r.kind != "table" and not r.grid  # a smaller
+              for tr in r.text_rows or ()]  # font's letters are not the view's  # fmt: skip
     most = 1
     for tr in texts:
         run = 0
@@ -374,6 +376,9 @@ def _wrapped(row: TextRow, cols: int) -> list[TextRow]:
             out.append(line[:cut] if cut > 0 else line)
             line = list(rest)
             used = sum((2 if d.wide else 1) * row.scale_of(d)[0] for d in line)
+            if line and used + w > cols:  # the word carried over and this letter do not fit together either
+                out.append(line)
+                line, used = [], 0
         if c.ch == " " and not line:
             continue
         line.append(c)
@@ -385,8 +390,8 @@ def columns_lines(cv, profile, color: bool = False, dark: bool = False) -> list[
     """A row of :::: {.columns} as a map of the paper: each column's own rows (drawn by lines() at its width: a box
     or columns in it too) at its place on the paper, side by side, moved down as valign= placed it. A label of
     turned columns is drawn standing, as it is read, under a ↻ mark (as a turned table is)."""
-    placed, used = _columns_view(cv, profile)
-    drawn = [lines(c.rows if sub.width_dots == c.inner else _scaled_rows(c.rows, w, profile), sub, color,
+    placed, used, scaled = _columns_view(cv, profile)
+    drawn = [lines(_scaled_rows(c.rows, w, profile) if scaled else c.rows, sub, color,
                    max_feed_lines=0, frame=w, dark=dark)
              for c, (sub, _, w) in zip(cv.columns, placed, strict=True)]  # fmt: skip
     tall = max([cv.lines, *(len(ls) for ls in drawn)])  # valign= in the view's own lines, as on paper among dots

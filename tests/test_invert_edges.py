@@ -90,3 +90,18 @@ def test_the_lines_of_an_inverted_cell_move_alike():
     starts = [min(x for x in range(lo, hi) for y in range(y0, y1) if im.getpixel((x, y)) != 0)
               for y0, y1 in ((2, half), (half, im.height - 2))]  # fmt: skip
     assert starts[0] == starts[1] and starts[0] - lo >= 2  # the two lines start at one place, in from the edge
+
+
+def test_the_lines_of_a_centred_inverted_cell_keep_one_centre():
+    """Only the long line reaches the edge; the short one moves with it (from the review)."""
+    res = build(
+        "| Item | Qty | Price |\n|:-:|--:|--:|\n| 12345678901234 ab {.invert} | 1 | Espresso long item name here |\n"
+    )
+    im = drawn(res).image.convert("1")
+    ((lo, hi, _, _),) = boxes(im)
+    half = im.height // 2
+    mids = []
+    for y0, y1 in ((2, half), (half, im.height - 2)):
+        xs = [x for x in range(lo, hi) for y in range(y0, y1) if im.getpixel((x, y)) != 0]
+        mids.append((min(xs) + max(xs)) / 2)
+    assert abs(mids[0] - mids[1]) <= 1.5, mids

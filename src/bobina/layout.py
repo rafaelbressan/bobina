@@ -4655,19 +4655,22 @@ class Layout:
         """Inverted text at the paper's edge moved in (on the canvas, before it is inverted; moved_in), so that its
         black box, which cannot grow past the paper, keeps a margin there as on its other side: each inverted cell
         and each cell of an inverted row (`every`: each cell, a title band). The lines of a cell in its box move
-        alike: as little as the one that may move least."""
+        alike, every one of them: as little as the one that may move least, so that they keep their alignment."""
         moves = []
         for i, ln in enumerate(lines):
             whole = every or _marks_of(ln).row_invert
-            moves += [(i, s, seg, d) for s, seg in zip(ln.slots, ln.segs, strict=False)
-                      if (whole or s.invert) and (d := self.moved_in(ln, s, geo, whole))]  # fmt: skip
-        least: dict[int, int] = {}
-        for _, s, _, d in moves:
-            least[s.first] = min(least.get(s.first, abs(d)), abs(d))
-        for i, s, seg, d in moves:
+            moves += [(i, s, seg, self.moved_in(ln, s, geo, whole), not (whole or ln.hug))
+                      for s, seg in zip(ln.slots, ln.segs, strict=False)
+                      if (whole or s.invert) and "".join(c.ch for c in seg).strip()]  # fmt: skip
+        common: dict[int, int] = {}  # a boxed cell's lines (moved_in: centred in its box), by its first column
+        for _, s, _, d, boxed in moves:
+            if boxed and d and abs(d) <= abs(common.get(s.first, d)):
+                common[s.first] = d
+        for i, s, seg, d, boxed in moves:
+            d = common.get(s.first, 0) if boxed else d
+            if not d:
+                continue
             lo, hi = self.drawn_at(lines[i], s, seg, geo)
-            boxed = not (every or lines[i].hug or _marks_of(lines[i]).row_invert)  # moved_in: centred in its box
-            d = (least[s.first] if d > 0 else -least[s.first]) if boxed else d
             y0 = top + i * geo.ink.line_h
             piece = im.crop((lo, y0, hi, y0 + geo.ink.line_h))
             im.paste(255, (lo, y0, hi, y0 + geo.ink.line_h))
