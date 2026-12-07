@@ -185,7 +185,8 @@ def test_a_unicode_lookalike_of_a_scheme_is_a_path_and_stays_confined(place, sch
     (place / "docs" / f"{scheme}:").mkdir()  # shipped in the shared folder, so the path resolves
     src = f"{scheme}:/../../elsewhere/secret.png"
     res = build(f"![]({src})", base_dir=str(place / "docs"), image_dirs=(str(place / "docs"),))
-    assert not images(res) and "I108" in codes(res)
+    # the document is read in NFC, where the Kelvin sign is a K: KK: is then a scheme bobina does not read (I101)
+    assert not images(res) and ("I108" in codes(res) if scheme == "ſſ" else "I101" in codes(res))
     with pytest.raises(sources.ImageError) as e:  # the check is where files are read, for any caller
         sources.load(src, str(place / "docs"), confine=((place / "docs").resolve(),))
     assert e.value.code == "I108"

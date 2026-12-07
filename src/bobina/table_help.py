@@ -11,8 +11,8 @@ GUIDES = ("docs/guides/tables.md", "docs/guides/table-cells.md", "docs/guides/re
 PLACES = (  # (where the {…} goes, its reach, an example)
     ("the line under the table", "the table", "{style=receipt font=Terminus size=16px}"),
     ("the end of a title cell", "its column", '| Price {width=8ch prefix="R$ "} |'),
-    ("the end of a body cell", "that cell", "| 9,00 {.bold} |  | | Off {span=all} |"),
-    ("after a row's last pipe", "that row", "| TOTAL | 93,50 | {.bold}"),
+    ("the end of a body cell", "that cell", "| 9,00 {size=2x} |  | | Off {span=all} |"),
+    ("after a row's last pipe", "that row", "| TOTAL | 93,50 | {.bold size=2x}"),
 )
 
 STYLES = {  # every style of layout.TABLE_STYLES (a test checks): how it looks
@@ -103,6 +103,7 @@ PROBLEMS = {  # the codes a table can give, and when (each one is in nudges.CATA
     "M101": "a name or value a table does not take, in capitals or in the wrong place: it says the right one and "
     "the table still prints (plain style, auto width, the cell in its own column)",
     "L101": "a word longer than an auto column was cut",
+    "L119": "a number in a cell with size= wider than its column: printed smaller, never cut",
     "L106": "the table was turned along the paper to fit",
     "L107": "the widths add up to more than the paper: scaled down",
     "L108": "the width each column got (bobina check only)",

@@ -237,6 +237,7 @@ from this list.
 | `L114` | warning | turned columns: a block cut across its lines between two labels (read them together) |  |
 | `L115` | note | an empty box: only its frame prints |  |
 | `L118` | warning | a width, gap or length= that does not fit: the nearest that fits is used |  |
+| `L119` | warning | a number wider than its line printed a size smaller: a number is never cut |  |
 
 ### Codes (QR, barcodes, Pix)
 

@@ -171,6 +171,10 @@ FIX = {
         "least 6 letters wide, a length= from a letter to 300 mm. With wrap=wrap a column that does not fit moves "
         "to a new row instead."
     ),
+    "L119": (
+        "Nothing is lost: the whole block prints a size smaller so the number stays on one line. To keep the size, "
+        "give the number more room (a wider column or box, no indent), or shorten it."
+    ),
     "L113": (
         "Nothing to fix if you want the picture turned. For a label read sideways, write orientation=vertical on "
         "the columns instead of rotate=: they are laid out along the roll, length= long (72 mm by default)."
