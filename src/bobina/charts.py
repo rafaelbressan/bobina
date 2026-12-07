@@ -278,7 +278,7 @@ def short(v: float, decimal: str = ".") -> str:
     and below 0.001, as a power of ten (1.2e15, 2.5e-4), never with a wrong suffix or rounded to 0."""
     a = abs(v)
     if a >= 1e15 or 0 < a < 1e-3:
-        m, e = f"{v:.1e}".split("e")
+        m, e = f"{v:.2e}".split("e")  # 1.25e15, not 1.2e15: a step of a quarter keeps its digits
         return m.rstrip("0").rstrip(".").replace(".", decimal) + f"e{int(e)}"
     x, unit = v, ""
     for div, suffix in ((1e12, "T"), (1e9, "B"), (1e6, "M"), (1e3, "K")):
@@ -844,11 +844,14 @@ class Chart:
                 if g.lo < 0 < g.hi:  # where zero is: the fill reaches up or down to it
                     zy = round(self.y(g, 0.0))
                     d.rectangle((g.plot[0], zy, g.plot[2], zy + STROKE - 1), fill=0)
-            for i in range(len(self.names)):
-                self.line_series(d, [(x, p.values[i]) for x, p in zip(xs, points, strict=True)], g, DASHES[i % 4])
-            if all(sum(p.values[i] is not None for p in points) < 2 for i in range(len(self.names))):
-                self.n.add("C111", f"chart={self.kind} with one point: no line to draw, a mark at its value",
-                           self.t.line, "more rows draw a line; chart=bar suits a single value")  # fmt: skip
+            drew = [self.line_series(d, [(x, p.values[i]) for x, p in zip(xs, points, strict=True)], g,
+                                     DASHES[i % 4]) for i in range(len(self.names))]  # fmt: skip
+            if not any(drew):
+                valued = sum(v is not None for p in points for v in p.values)
+                what = "one point: no line to draw, a mark at its value" if valued == 1 else (
+                    "no two values side by side: no line to draw, a mark at each")  # fmt: skip
+                self.n.add("C111", f"chart={self.kind} with {what}", self.t.line,
+                           "more rows draw a line; chart=bar suits a single value")  # fmt: skip
         self.looks_repeat()
         if self.axes:
             self.axes_and_labels(im, d, points, xs, g)
@@ -908,18 +911,24 @@ class Chart:
                 x0 + (x1 - x0) * i / (len(points) - 1) for i in range(len(points))]  # fmt: skip
         return [x0 + (x1 - x0) * (p.x - lo) / (hi - lo) for p in points]
 
-    def line_series(self, d: ImageDraw.ImageDraw, pts: list[tuple[float, float | None]], g: Geo, dash) -> None:
+    def line_series(self, d: ImageDraw.ImageDraw, pts: list[tuple[float, float | None]], g: Geo, dash) -> bool:
+        """One series' line through its runs of values; a point alone (one row, or between gaps) a mark that shows
+        on paper, kept inside the plot (never over an axis). True when a line was drawn."""
         run: list[tuple[float, float]] = []
+        drew = False
         for x, v in [*pts, (0.0, None)]:
             if v is None:
-                if len(run) == 1:  # a point alone (one row, or between gaps): a mark that shows on paper
-                    x0, y0 = round(run[0][0]), round(run[0][1])
+                if len(run) == 1:
+                    x0 = min(max(round(run[0][0]), g.plot[0] + MARK + STROKE), g.plot[2] - MARK)
+                    y0 = min(max(round(run[0][1]), g.plot[1] + MARK), g.plot[3] - MARK)
                     d.rectangle((x0 - MARK, y0 - MARK, x0 + MARK, y0 + MARK), fill=0)
                 elif run:
                     polyline(d, run, dash)
+                    drew = True
                 run = []
             else:
                 run.append((x, self.y(g, v)))
+        return drew
 
     def fill(self, im: Image.Image, points: list[Point], xs: list[float], g: Geo) -> None:
         """Under each series down to zero (up to zero for negative values), in the paper's tested grey pattern."""

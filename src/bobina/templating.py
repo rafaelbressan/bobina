@@ -452,6 +452,8 @@ def counter_settings(name: str, c, nudges: Nudges) -> dict:
     unknown key, a number that is not one, step 0, a style it does not have, format= beside style=."""
     import difflib
 
+    if c is None:  # ticket: with nothing under it: the defaults
+        return {}
     if not isinstance(c, dict):
         hint = f"{name}: {{ start: {c} }}" if whole(c) is not None else f"{name}: {{ start: 1, step: 1 }}"
         nudges.add("M101", f"counter '{name}': {c!r} is not its settings (ignored)", None, hint)
@@ -473,7 +475,7 @@ def counter_settings(name: str, c, nudges: Nudges) -> dict:
         else:
             out[k] = v
     style = c.get("style")
-    if style is not None and style not in COUNTER_STYLES:
+    if style is not None and (not isinstance(style, str) or style not in COUNTER_STYLES):
         nudges.add("M101", f"counter '{name}': {not_a_value('style', style, 'digits, the default')}", None,
                    "style: " + " or ".join(f"{k} ({v})" for k, v in COUNTER_STYLES.items()))  # fmt: skip
         out.pop("style")

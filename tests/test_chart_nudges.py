@@ -119,3 +119,30 @@ def test_c101_says_one_point_and_rounds_the_values_read():
     src = "| d | v |\n|---|--:|\n| a | 82 |\n| a | 0 |\n| a | 0 |\n| b | 1 |\n{chart=bar aggregate=mean}\n"
     (msg,) = said(build(src), "C101")
     assert "values read: 27.3333 · 1" in msg
+
+
+def test_powers_of_ten_keep_a_quarter_step():
+    assert [charts.short(v) for v in (1.25e15, 1.75e15, 0.000125)] == ["1.25e15", "1.75e15", "1.25e-4"]
+
+
+def test_c111_is_said_when_no_line_is_drawn_and_only_then():
+    gap = "| d | v |\n|---|--:|\n| a | 5 |\n| b | |\n| c | 7 |\n{chart=line}\n"
+    assert said(build(gap), "C111") == ["chart=line with no two values side by side: no line to draw, a mark at each"]
+    two = "| d | a | b |\n|---|--:|--:|\n| x | 1 | |\n| y | | 2 |\n{chart=line}\n"
+    assert said(build(two), "C111") == ["chart=line with no two values side by side: no line to draw, a mark at each"]
+
+
+def test_a_lone_mark_at_the_first_point_stays_off_the_y_axis(monkeypatch):
+    seen = []
+    draw = charts.Chart.draw
+    monkeypatch.setattr(charts.Chart, "draw", lambda self, pts: (seen.append(self), draw(self, pts))[1])
+    marks = []
+    rect = charts.ImageDraw.ImageDraw.rectangle
+    monkeypatch.setattr(
+        charts.ImageDraw.ImageDraw, "rectangle", lambda d, box, **k: (marks.append(box), rect(d, box, **k))[1]
+    )
+    build("| d | v |\n|---|--:|\n| a | 5 |\n| b | |\n| c | 6 |\n| d | 7 |\n{chart=line}\n")
+    (mark,) = [b for b in marks if b[2] - b[0] == 2 * charts.MARK and b[3] - b[1] == 2 * charts.MARK]
+    ys = [lab for lab in seen[-1].labels_drawn if lab.kind == "y"]
+    axis = max(lab.box[0] + lab.box[2] for lab in ys) + charts.TICK + charts.GAP  # the Y axis stroke starts here
+    assert mark[0] >= axis + charts.STROKE  # the mark of a sits right of the axis, not over it

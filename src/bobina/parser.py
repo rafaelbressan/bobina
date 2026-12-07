@@ -139,7 +139,7 @@ def spaced_attrs(s: str) -> tuple[Attrs, list[str]] | None:
         got = parse_attrs(word)
         if got is not None and (got.classes or got.kv):
             a = a.merged(got)
-            last = next(iter(got.kv)) if got.kv and word.split("=", 1)[1][:1] not in "\"'" else None
+            last = next(iter(got.kv)) if "=" in word and word.split("=", 1)[1][:1] not in "\"'" else None
         elif last is not None and "=" not in word and word[:1] not in "\"'":
             a.kv[last] += " " + word
         else:
@@ -154,10 +154,13 @@ def say_spaced(spaced: list[str], line: int | None, nudges: Nudges) -> None:
 
 
 def lenient_attrs(s: str, line: int | None, nudges: Nudges | None) -> Attrs | None:
-    """parse_attrs, and a value with spaces and no quotes read as its words and said (M101); None: not settings."""
+    """parse_attrs, and a value with spaces and no quotes read as its words and said (M101), when every key is one
+    bobina reads (prose such as {name=John Smith} stays text); None: not settings."""
     a = parse_attrs(s)
     if a is not None or nudges is None or (got := spaced_attrs(s)) is None:
         return a
+    if not set(got[0].kv) <= KNOWN_KEYS | TABLE_ONLY | DIVIDER_KEYS | IMAGE_KEYS:
+        return None
     say_spaced(got[1], line, nudges)
     return got[0]
 
@@ -991,7 +994,7 @@ def div_attrs(info: str, line: int, nudges: Nudges) -> Attrs:
             got = parse_attrs(word)
             if got is not None and (got.classes or got.kv):
                 a = a.merged(got)
-                bare = got.kv and word.split("=", 1)[1][:1] not in "\"'"
+                bare = "=" in word and word.split("=", 1)[1][:1] not in "\"'"  # #id: no value
                 last = next(iter(got.kv)) if bare else None
             elif last is not None:  # title=MESA GRANDE: the words after an unquoted value are part of it
                 a.kv[last] += " " + word

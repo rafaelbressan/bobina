@@ -174,3 +174,30 @@ def test_an_empty_box_prints_its_frame_and_is_noted(src):
 
 def test_a_box_with_something_in_it_is_not_noted():
     assert not said(build("::: {.box}\nx\n:::\n"), "L115")
+
+
+# --- review: what must not change or crash ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("src", ["# Title {#top size=big extra}\n", "# Title {#top font=Atkinson Hyperlegible}\n"])
+def test_an_id_beside_an_unquoted_value_does_not_crash(src):
+    build(src)
+
+
+def test_an_id_and_words_in_a_box_do_not_crash():
+    build("::: {.box #top title=Mesa grande}\nx\n:::\n")
+
+
+def test_prose_with_an_unknown_key_and_spaces_stays_text():
+    res = build("Call {name=John Smith}\n")
+    assert text(res) == "Call {name=John Smith}" and not said(res, "M101")
+
+
+def test_a_counter_with_nothing_under_it_counts_with_the_defaults():
+    res = build("---\ncounters:\n  ticket:\n---\n{{ seq.ticket }}\n")
+    assert text(res) == "1" and not res.nudges
+
+
+def test_a_counter_style_that_is_a_list_is_said_not_a_crash():
+    res = build("---\ncounters:\n  b: { style: [letters] }\n---\n{{ seq.b }}\n")
+    assert text(res) == "1" and said(res, "M101")
