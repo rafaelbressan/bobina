@@ -36,7 +36,7 @@ from jinja2.utils import Namespace
 from markupsafe import Markup
 
 from . import paths
-from .nudges import Nudges, SecurityError
+from .nudges import Nudges, SecurityError, not_a_value
 
 PH_OPEN, PH_CLOSE = "", ""
 PH_RE = re.compile(PH_OPEN + r"(\d+)" + PH_CLOSE)
@@ -425,6 +425,64 @@ def letters(n: int) -> str:
     return s
 
 
+COUNTER_KEYS = ("start", "step", "stop", "wrap", "format", "style")
+COUNTER_STYLES = {"letters": "A, B …", "hex": "FF"}
+COUNTER_NUMBERS = {  # key: (what it counts with when the value is not a whole number, the hint)
+    "start": (1, "1, the default", "a whole number: start: 100"),
+    "step": (1, "1, the default", "a whole number other than 0: step: 1, or step: -1 to count down"),
+    "stop": (None, "no stop", "a whole number: stop: 99"),
+}
+
+
+def whole(v) -> int | None:
+    """A counter's number as YAML gives it (5, "5", 5.0), or None when it is not a whole number (true is not 1)."""
+    if isinstance(v, bool):
+        return None
+    if isinstance(v, int):
+        return v
+    if isinstance(v, float) and v.is_integer():
+        return int(v)
+    if isinstance(v, str) and re.fullmatch(r"\s*[+-]?\d{1,18}\s*", v):
+        return int(v)
+    return None
+
+
+def counter_settings(name: str, c, nudges: Nudges) -> dict:
+    """A counter's settings as it counts with them. What it cannot take is said (M101) and left at its default: an
+    unknown key, a number that is not one, step 0, a style it does not have, format= beside style=."""
+    import difflib
+
+    if not isinstance(c, dict):
+        hint = f"{name}: {{ start: {c} }}" if whole(c) is not None else f"{name}: {{ start: 1, step: 1 }}"
+        nudges.add("M101", f"counter '{name}': {c!r} is not its settings (ignored)", None, hint)
+        return {}
+    out = dict(c)
+    for k in c:
+        if k not in COUNTER_KEYS:
+            near = difflib.get_close_matches(str(k), COUNTER_KEYS, n=1)
+            hint = f"did you mean {near[0]}?" if near else f"a counter takes {', '.join(COUNTER_KEYS)}"
+            nudges.add("M101", f"counter '{name}': unknown key '{k}' (ignored)", None, hint)
+            out.pop(k)
+    for k, (default, then, hint) in COUNTER_NUMBERS.items():
+        if k not in c:
+            continue
+        v = whole(c[k])
+        if v is None or (k == "step" and v == 0):
+            nudges.add("M101", f"counter '{name}': {not_a_value(k, c[k], then)}", None, hint)
+            out.pop(k) if default is None else out.update({k: default})
+        else:
+            out[k] = v
+    style = c.get("style")
+    if style is not None and style not in COUNTER_STYLES:
+        nudges.add("M101", f"counter '{name}': {not_a_value('style', style, 'digits, the default')}", None,
+                   "style: " + " or ".join(f"{k} ({v})" for k, v in COUNTER_STYLES.items()))  # fmt: skip
+        out.pop("style")
+    elif style is not None and "format" in c:
+        nudges.add("M101", f"counter '{name}': format= does nothing with style: {style}", None,
+                   f"keep one: style: {style}, or format: \"A-{{:03}}\" for digits")  # fmt: skip
+    return out
+
+
 class CounterConflict(ValueError):
     """Two parts of one job declare the same counter differently (E304)."""
 
@@ -445,8 +503,9 @@ class CounterStore:
 
         self.path = path or paths.state_dir() / "counters.json"
         self.decl = {}
-        self.declare(decl)
+        self.settings: dict[str, dict] = {}  # each counter's settings as it counts with them (counter_settings)
         self.nudges = nudges
+        self.declare(decl)
         self.reserve = reserve
         self.state = fileio.read_json(self.path, {})  # a damaged file is an error: never restart the numbering
         self.used: dict[str, list[int]] = {}
@@ -468,7 +527,8 @@ class CounterStore:
 
     def declare(self, decl: dict | None) -> None:
         """A later part of the job (--then) brings its own counters: add them. The same counter declared
-        differently by two parts is an error: one strip cannot number the same counter two ways."""
+        differently by two parts is an error: one strip cannot number the same counter two ways. What a counter
+        cannot take is said to the part that declares it (counter_settings)."""
         if decl is not None and not isinstance(decl, dict):
             raise ValueError(f"counters: must be a mapping (name: {{start: 1}}), got {type(decl).__name__}")
         for name, c in (decl or {}).items():
@@ -477,15 +537,15 @@ class CounterStore:
                     f"counter '{name}' is declared differently in two parts: {self.decl[name]} and {c}"
                 )
             self.decl[name] = c
+            self.settings[name] = counter_settings(name, c, self.nudges)
 
     def cfg(self, name: str) -> dict:
-        c = self.decl.get(name) or {}
-        return c if isinstance(c, dict) else {}
+        return self.settings.get(name, {})
 
     def _series(self, name: str, cur: int, n: int) -> tuple[list[int], int]:
         """n values starting at `cur` (the counter's next value) and the next value after them."""
         c = self.cfg(name)
-        start, step = int(c.get("start", 1)), int(c.get("step", 1)) or 1
+        start, step = c.get("start", 1), c.get("step", 1)
         stop, wrap = c.get("stop"), bool(c.get("wrap", False))
 
         def past(v):
@@ -552,7 +612,7 @@ class CounterStore:
 
     def fmt(self, name: str, v: int) -> str:
         c = self.cfg(name)
-        if c.get("style") == "letters":
+        if c.get("style") == "letters":  # counter_settings left only a style it has
             return letters(v)
         if c.get("style") == "hex":
             return format(v, "X")

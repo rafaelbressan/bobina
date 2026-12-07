@@ -168,6 +168,7 @@ from this list.
 | `M106` | note | four or more asterisks printed as asterisks, not bold (literal_asterisks) |  |
 | `M107` | note | ***text*** read as bold italic: the asterisks do not print |  |
 | `M108` | note | a long line of = or - right under text made it a title (the line does not print) |  |
+| `M109` | warning | a table row with more cells than its title row: the extra cells are left out |  |
 | `M120` | note | field rendered as Markdown |  |
 | `M121` | warning | raw block removed from a variable |  |
 | `M122` | warning | image removed (not the author's value) |  |
@@ -234,6 +235,7 @@ from this list.
 | `L112` | note | turned columns too tall for the label: more labels, or a picture drawn smaller |  |
 | `L113` | note | rotate=90 on columns turns their picture: orientation=vertical lays them out along the roll |  |
 | `L114` | warning | turned columns: a block cut across its lines between two labels (read them together) |  |
+| `L115` | note | an empty box: only its frame prints |  |
 
 ### Codes (QR, barcodes, Pix)
 
@@ -292,6 +294,8 @@ from this list.
 | `C108` | warning | a table title names no column of its data= file (the file's columns are listed) |  |
 | `C109` | warning | data= file not found, unreadable or outside the allowed folders: no rows from it |  |
 | `C110` | note | rows with a label and no value at a chart's ends are left out (between values: a gap) |  |
+| `C111` | note | a line chart of one point: drawn as a mark |  |
+| `C112` | warning | more series than a chart has looks: some alike |  |
 
 ### Paper and printer
 

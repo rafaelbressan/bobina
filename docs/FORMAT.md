@@ -456,6 +456,8 @@ Nudges:
 | `C108` | warning | a title names no column of the `data=` file |
 | `C109` | warning | `data=` file not read |
 | `C110` | note | label-only chart rows at its ends left out |
+| `C111` | note | a line chart of one point: a mark |
+| `C112` | warning | more series than chart looks |
 | `F201` | warning | font below its tested size |
 | `F202` | warning | untested font, strokes 1 dot |
 | `F203` | warning | font not found: a bundled one |
@@ -477,15 +479,15 @@ Nudges:
 | `Q102` | warning | QR error correction L reads with difficulty |
 | `Q103` | warning | QR wider than the paper |
 | `Q104` | warning | barcode wider than the paper |
-| `Q105` | note | barcode preview is approximate (no encoder for this type) |
+| `Q105` | note | barcode preview approximate (no encoder) |
 | `Q106` | warning | barcode type not supported by this printer |
-| `Q107` | warning | barcode type prints but phones struggle to read it |
+| `Q107` | warning | barcode type phones struggle to read |
 | `Q108` | warning | barcode module too thin to scan |
 | `Q109` | warning | invalid barcode content |
 | `Q110` | warning | barcode turned vertical to fit the paper |
-| `Q111` | warning | payment code not built: an attribute is missing or invalid (left out, exit 9) |
-| `Q112` | warning | contact code not built: the network or its value is wrong (left out, exit 9) |
-| `Q113` | note | native QR with fixed modules: this QR printed as an image |
+| `Q111` | warning | payment code not built: an attribute wrong (exit 9) |
+| `Q112` | warning | contact code not built: a value wrong (exit 9) |
+| `Q113` | note | fixed-module QR printed as an image |
 | `Q114` | note | code in an inverted box: black on white |
 | `Q115` | warning | … its margin short, or reversed |
 | `L101` | warning | word longer than the line was split |
@@ -502,6 +504,7 @@ Nudges:
 | `L112` | note | turned label too tall: more labels, or a picture shrunk |
 | `L113` | note | `rotate=90` on columns: `orientation=vertical` meant? |
 | `L114` | warning | turned label: a block cut across its lines |
+| `L115` | note | an empty box: only its frame |
 | `I101` | warning | image not found, unreadable or in an unsupported format |
 | `I102` | note | image downscaled to the paper width |
 | `I103` | warning | network image skipped (`--allow-net` if trusted) |
@@ -514,8 +517,8 @@ Nudges:
 | `I110` | note | a slanted image prints smaller, to fit its corners |
 | `I111` | warning | `crop=` past the image's edges |
 | `P101` | warning | the paper roll is almost over (estimate) |
-| `P102` | warning | the print is longer than the paper left on the roll (estimate) |
-| `P103` | warning | the roll is narrower than this printer's paper (recorded anyway) |
+| `P102` | warning | print longer than the paper left (estimate) |
+| `P103` | warning | roll narrower than the printer's paper |
 | `P104` | note | roll length not set: no paper estimate |
 | `P105` | note | `--compact`: labels print at once, without stops |
 | `P106` | note | `--step` without a terminal: labels print at once |
@@ -535,6 +538,7 @@ Nudges:
 | `M106` | note | 4+ asterisks printed as written (`literal_asterisks: false`: bold) |
 | `M107` | note | `***text***` is bold italic |
 | `M108` | note | a long `===`/`---` under text made a title |
+| `M109` | warning | table cells past the title row left out |
 | `M120` | note | field rendered as Markdown |
 | `M121` | warning | raw block removed from a variable |
 | `M122` | warning | image removed (not the author's value) |
@@ -546,18 +550,18 @@ Nudges:
 | `M150` | warning | `--join`: rows of the main source without a match (joined fields empty) |
 | `M151` | warning | `--join`: the joined source repeats a key (the first row is used) |
 | `M152` | warning | `--join`: a column in two sources; `{{ col }}` is the main one's |
-| `M153` | warning | data values lost: a row with more fields than the header, or values under an empty header |
+| `M153` | warning | data values lost: extra fields, or under an empty header |
 | `M154` | warning | the data header repeats a column name (the last one is used) |
 | `M155` | note | a data source was renamed because a column has its name |
 | `M156` | note | an option has no effect here |
 | `M157` | warning | `--set` replaces a data column of the same name in every row |
-| `M158` | note | data columns renamed to names usable in `{{ }}`: `Product Name` → `product_name` |
+| `M158` | note | data columns renamed for `{{ }}`: `Product Name` → `product_name` |
 | `M159` | warning | two data columns would get the same usable name; the first keeps it |
 | `M160` | note | Excel formula cells without a saved value print empty |
 | `M161` | warning | no icon with that `:name:` (printed as written) |
 | `M201` | warning | date pattern looks like Moment.js |
-| `M202` | warning | a value is not a number, or a date moved out of the calendar (printed as it is) |
-| `M203` | note | this machine's locale, from its time zone, saved in config.toml (said once) |
+| `M202` | warning | not a number, or a date out of the calendar (printed as is) |
+| `M203` | note | the machine's locale, from its time zone, saved (said once) |
 | `M204` | note | no locale for this machine: dates, numbers and money in English |
 | `M205` | warning | the document's `locale:` is unknown (the machine's is used) |
 | `M310` | error | templates cannot read files |
