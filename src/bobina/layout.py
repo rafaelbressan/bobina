@@ -1151,18 +1151,35 @@ class Layout:
 
     def smaller_sizes(self, runs, attrs, scale, line, role: str, level: int) -> list[tuple[str, Attrs, tuple | None]]:
         """The sizes text_block tries for a number wider than its line, largest first: (as said, its attrs, its
-        printer-font scale or None). The printer font: each multiplier below its own (3x, 2x, 1x), then Terminus 20,
-        16 and 12px; a raster font: its px a tenth smaller at a time, down to 12px."""
+        printer-font scale or None). The printer font: its multipliers below its own (3x, 2x, 1x) and, between them
+        and under 1x, Terminus sizes (64, 56, 40, 32, 28, 20, 16, 12px), by height, the printer font first at a
+        tie: the text gets only as much smaller as the number needs; a raster font: its px a tenth smaller at a
+        time, down to 12px."""
         out: list[tuple[str, Attrs, tuple | None]] = []
         outer, self.n = self.n, Nudges()  # what a size is (F303, M101) is said by the layout that prints
         try:
             fam = self.raster_family(attrs, role, runs)
             if fam is None:
                 w, h = scale or self.scale_for(attrs.kv.get("size"), line)
+                tall = self.p.cell[1] * h  # the height asked for, in dots
+                steps: list[tuple[int, int, tuple]] = []  # (height, order, entry): the printer font before Terminus
                 for k in range(w - 1, 0, -1):
                     kh = max(1, round(h * k / w))
-                    out.append((f"{k}x" if kh == k else f"{k}x{kh}", attrs, (k, kh)))
-                px_list, fam = [20, 16, 12], "Terminus"
+                    steps.append((self.p.cell[1] * kh, 0, (f"{k}x" if kh == k else f"{k}x{kh}", attrs, (k, kh))))
+                for p in (64, 56, 40, 32, 28, 20, 16, 12):
+                    if p < tall:
+                        steps.append(
+                            (
+                                p,
+                                1,
+                                (
+                                    f"{p}px",
+                                    Attrs(set(attrs.classes), {**attrs.kv, "size": f"{p}px", "font": "Terminus"}),
+                                    None,
+                                ),
+                            )
+                        )
+                return [entry for _, _, entry in sorted(steps, key=lambda e: (-e[0], e[1]))]
             else:
                 named = {1: "title", 2: "large", 3: "normal"}.get(level) if role == "title" else None
                 base = rasterfont.px_for(named or self.size, self.p, 20)

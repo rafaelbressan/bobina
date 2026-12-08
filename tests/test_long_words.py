@@ -220,7 +220,7 @@ def test_mid_word(text, at, mid):
 def test_a_number_wider_than_the_line_prints_smaller_never_cut():
     res = build("Total R$ 1.234.567,89 {size=3x}\n")
     (n,) = [n for n in res.nudges if n.code == "L119"]
-    assert n.message == "number '1.234.567,89' is wider than its line: printed at 2x, never cut"
+    assert n.message == "number '1.234.567,89' is wider than its line: printed at 64px, never cut"
     assert not cuts(res) and "1.234.567,89" in [ln.replace(" ", "") for ln in view_lines(res)]
     res = build("1" * 40 + "\n")  # 40 digits: Terminus 16px holds 48 on the paper
     assert [n.message for n in res.nudges if n.code == "L119"] == [
@@ -240,7 +240,9 @@ def test_a_number_in_a_raster_font_prints_a_tenth_smaller_at_a_time():
     assert "printed at 38px" in n.message and not cuts(res)
 
 
-@pytest.mark.parametrize("text", ["Total 1.234.567,89. {size=3x}", "Preço 1.234.567,89EUR {size=3x}", "1.234,56€ {size=4x}"])
+@pytest.mark.parametrize(
+    "text", ["Total 1.234.567,89. {size=3x}", "Preço 1.234.567,89EUR {size=3x}", "1.234,56€ {size=4x}"]
+)
 def test_a_number_with_a_sign_after_it_is_never_cut(text):
     res = build(text + "\n")
     assert not cuts(res) and "L119" in [n.code for n in res.nudges]
